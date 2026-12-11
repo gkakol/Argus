@@ -212,7 +212,7 @@ class ArgusCore:
                 }
         return courses
 
-    def query_roundtrip_raw(
+  def query_roundtrip_raw(
         self,
         from_id: str,
         from_name: str,
@@ -237,12 +237,34 @@ class ArgusCore:
         }
 
         data = self._execute_post(payload)
-        if not data or "ga4_data" not in data or len(data["ga4_data"]) == 0:
+        if not data or "ga4_data" not in data:
             return None, None
 
         ga4 = data["ga4_data"]
-        there = self._parse_ga4_items(ga4[0].get("items", [])) if len(ga4) > 0 else {}
-        ret = self._parse_ga4_items(ga4[1].get("items", [])) if len(ga4) > 1 else {}
+        if not ga4:
+            return {}, {}
+
+        first_elem = None
+        second_elem = None
+
+        if isinstance(ga4, list):
+            if len(ga4) > 0:
+                first_elem = ga4[0]
+            if len(ga4) > 1:
+                second_elem = ga4[1]
+        elif isinstance(ga4, dict):
+            # PHP czasem zwraca słownik z kluczami "0"/"1" lub "1"/"2"
+            vals = list(ga4.values())
+            if len(vals) > 0:
+                first_elem = vals[0]
+            if len(vals) > 1:
+                second_elem = vals[1]
+
+        items_there = first_elem.get("items", []) if isinstance(first_elem, dict) else []
+        items_ret = second_elem.get("items", []) if isinstance(second_elem, dict) else []
+
+        there = self._parse_ga4_items(items_there) if items_there else {}
+        ret = self._parse_ga4_items(items_ret) if items_ret else {}
         return there, ret
 
     # =====================================================================
