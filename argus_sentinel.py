@@ -6,6 +6,7 @@ from typing import Dict, List, Tuple
 import requests
 
 from argus_core import ArgusCore, Departure
+from argus_core_lite import ArgusCoreLite
 
 # =====================================================================
 #                        KONFIGURACJA SENTINELA
@@ -13,9 +14,10 @@ from argus_core import ArgusCore, Departure
 
 PARALLEL_WORKERS = 4
 MAX_CAPACITY = 70
-SUPER_PROMO_PRICE = 40.00  # Próg natychmiastowego powiadomienia promo
+SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
 
+SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
 HORIZON_FILE = os.path.join(DATA_DIR, "horizon_boundary.txt")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
@@ -38,8 +40,12 @@ TARGET_ROUTES = [
 
 
 class ArgusSentinel:
-    def __init__(self):
-        self.core = ArgusCore(max_capacity=MAX_CAPACITY, data_dir=DATA_DIR)
+    def __init__(self, mode: str = SCAN_MODE):
+        self.mode = mode
+        if self.mode == "lite":
+            self.core = ArgusCoreLite(data_dir=DATA_DIR)
+        else:
+            self.core = ArgusCore(max_capacity=MAX_CAPACITY, data_dir=DATA_DIR)
         os.makedirs(DATA_DIR, exist_ok=True)
 
     def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int]:
@@ -53,7 +59,6 @@ class ArgusSentinel:
             except ValueError:
                 pass
 
-        # Sonda kotwicy na sprawdzonej relacji Warszawa <-> Sanok
         t_base, r_base = self.core.query_roundtrip_raw(
             self.core.resolve_stop("warszawa")["id"],
             self.core.resolve_stop("warszawa")["name"],
@@ -159,20 +164,21 @@ class ArgusSentinel:
 
         for c in current_courses:
             prev = prev_dict.get((c.date, c.departure_time))
+            seats_label = f"`{c.free_seats} szt.`" if c.free_seats >= 0 else "`B/D (Lite)`"
+
             if not prev:
                 if c.price <= SUPER_PROMO_PRICE:
                     alerts.append(
                         f"🔥 **NOWY KURS W SUPER CENIE!**\n"
                         f"🚌 **{c.origin} ➔ {c.destination}**\n"
                         f"📅 Data: `{c.date}` | ⏰ `{c.departure_time} -> {c.arrival_time}`\n"
-                        f"💰 Cena: **{c.price:.2f} zł** | Miejsca: `{c.free_seats} szt.`"
+                        f"💰 Cena: **{c.price:.2f} zł** | Miejsca: {seats_label}"
                     )
                 continue
 
             prev_price = prev.get("price", 0.0)
             prev_seats = prev.get("seats", -1)
 
-            # Obniżka ceny
             if prev_price > 0 and c.price < prev_price:
                 diff = prev_price - c.price
                 alerts.append(
@@ -180,35 +186,33 @@ class ArgusSentinel:
                     f"🚌 **{c.origin} ➔ {c.destination}**\n"
                     f"📅 `{c.date}` | ⏰ `{c.departure_time}`\n"
                     f"📉 Stara cena: ~~{prev_price:.2f} zł~~ ➔ Nowa: **{c.price:.2f} zł**\n"
-                    f"💺 Wolne miejsca: `{c.free_seats} szt.`"
+                    f"💺 Wolne miejsca: {seats_label}"
                 )
 
-            # Wejście w próg Super Promo
             if c.price <= SUPER_PROMO_PRICE < prev_price:
                 alerts.append(
                     f"🔥 **SUPER PROMO!** {c.origin} ➔ {c.destination} | `{c.date}` {c.departure_time} ➔ **{c.price:.2f} zł**!"
                 )
 
-            # Ostatnie miejsca na weekend
-            try:
-                weekday = datetime.strptime(c.date, "%d.%m.%Y").weekday()
-                if weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
-                    alerts.append(
-                        f"⚠️ **KOŃCÓWKA NA WEEKEND!**\n"
-                        f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                        f"📅 `{c.date}` ({c.departure_time}) ➔ Zostało tylko **{c.free_seats} miejsc**!"
-                    )
-            except Exception:
-                pass
+            if c.free_seats >= 0 and prev_seats >= 0:
+                try:
+                    weekday = datetime.strptime(c.date, "%d.%m.%Y").weekday()
+                    if weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
+                        alerts.append(
+                            f"⚠️ **KOŃCÓWKA NA WEEKEND!**\n"
+                            f"🚌 **{c.origin} ➔ {c.destination}**\n"
+                            f"📅 `{c.date}` ({c.departure_time}) ➔ Zostało tylko **{c.free_seats} miejsc**!"
+                        )
+                except Exception:
+                    pass
 
-            # Zwrot biletów
-            if 0 < prev_seats <= 3 and c.free_seats > prev_seats:
-                diff_s = c.free_seats - prev_seats
-                alerts.append(
-                    f"🎟️ **ZWROT BILETÓW!**\n"
-                    f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                    f"📅 `{c.date}` {c.departure_time} ➔ Ktoś zwrócił **+{diff_s} szt.** (dostępne: `{c.free_seats}`)"
-                )
+                if 0 < prev_seats <= 3 and c.free_seats > prev_seats:
+                    diff_s = c.free_seats - prev_seats
+                    alerts.append(
+                        f"🎟️ **ZWROT BILETÓW!**\n"
+                        f"🚌 **{c.origin} ➔ {c.destination}**\n"
+                        f"📅 `{c.date}` {c.departure_time} ➔ Ktoś zwrócił **+{diff_s} szt.** (dostępne: `{c.free_seats}`)"
+                    )
 
         return alerts
 
@@ -246,9 +250,12 @@ class ArgusSentinel:
 
         for d in dates:
             time.sleep(0.03)
-            t_courses, r_courses = self.core.fetch_roundtrip_day(
-                origin, dest, d, check_seats=True, prev_snapshot=combined_prev
-            )
+            if self.mode == "lite":
+                t_courses, r_courses = self.core.fetch_roundtrip_day(origin, dest, d)
+            else:
+                t_courses, r_courses = self.core.fetch_roundtrip_day(
+                    origin, dest, d, check_seats=True, prev_snapshot=combined_prev
+                )
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
 
@@ -265,7 +272,7 @@ class ArgusSentinel:
         now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         print("=" * 65)
-        print("👁️ ARGUS SENTINEL: AUTONOMICZNY RADAR MULTI-TRASA")
+        print(f"👁️ ARGUS SENTINEL: AUTONOMICZNY RADAR MULTI-TRASA [TRYB: {self.mode.upper()}]")
         print(f"🕒 Czas rozpoczęcia: {now_ts}")
         print("=" * 65)
 
