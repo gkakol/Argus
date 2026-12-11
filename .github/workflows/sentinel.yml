@@ -2,8 +2,18 @@ name: Argus Sentinel Radar
 
 on:
   schedule:
-    - cron: '15 * * * *'  # Uruchomienie co godzinę w 15. minucie
+    - cron: '15 * * * *'  # Co godzinę w 15. minucie (tryb lite)
+    - cron: '30 6,18 * * *'  # Pełny skan z miejscami 2 razy dziennie (6:30 i 18:30 UTC)
   workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: 'Tryb skanowania (lite = szybki cenowy, full = pełny z fotelami)'
+        required: true
+        default: 'lite'
+        type: choice
+        options:
+          - lite
+          - full
 
 permissions:
   contents: write
@@ -29,6 +39,7 @@ jobs:
       - name: Uruchom Argus Sentinel
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SCAN_MODE: ${{ github.event.inputs.scan_mode || (github.event.schedule == '30 6,18 * * *' && 'full' || 'lite') }}
         run: |
           python argus_sentinel.py
 
