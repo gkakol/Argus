@@ -257,8 +257,11 @@ class ArgusCoreLite:
             if len(ga4) > 1:
                 second_elem = ga4[1]
         elif isinstance(ga4, dict):
-            first_elem = ga4.get(0) or ga4.get("0")
-            second_elem = ga4.get(1) or ga4.get("1")
+            vals = list(ga4.values())
+            if len(vals) > 0:
+                first_elem = vals[0]
+            if len(vals) > 1:
+                second_elem = vals[1]
 
         items_there = first_elem.get("items", []) if isinstance(first_elem, dict) else []
         items_ret = second_elem.get("items", []) if isinstance(second_elem, dict) else []
@@ -297,10 +300,6 @@ class ArgusCoreLite:
         return prev_map
 
     def save_and_rotate_csv(self, csv_file: str, courses: List[Departure]):
-        """
-        Zapisuje zmiany cen do CSV z deduplikacją.
-        W trybie Lite nie nadpisuje wcześniej zmierzonej liczby miejsc, jeśli cena się nie zmieniła.
-        """
         if not courses:
             return
 
@@ -371,19 +370,12 @@ class ArgusCoreLite:
             writer.writeheader()
             writer.writerows(active_rows)
 
-    # =====================================================================
-    #               GŁÓWNA METODA LITE (1 ZAPYTANIE = 1 DZIEŃ)
-    # =====================================================================
-
     def fetch_roundtrip_day(
         self,
         origin: str,
         destination: str,
         target_date: Union[str, date, datetime],
     ) -> Tuple[List[Departure], List[Departure]]:
-        """
-        Pobiera kursy TAM i POWRÓT jednym żądaniem HTTP.
-        """
         f_stop = self.resolve_stop(origin)
         t_stop = self.resolve_stop(destination)
         date_str = self.normalize_date(target_date)
