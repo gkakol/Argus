@@ -25,7 +25,7 @@ DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
 DAYS_PL = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]
 
-# Posortowane relacje: Warszawa -> Wrocław -> Łódź (18 kierunków w CSV)
+# Posortowane relacje: Warszawa -> Wrocław -> Łódź Fabryczna WPA (18 kierunków w CSV)
 TARGET_ROUTES = [
     # 1. Warszawa
     ("warszawa", "sanok"),
@@ -35,13 +35,13 @@ TARGET_ROUTES = [
     ("wroclaw", "sanok"),
     ("wroclaw", "krosno"),
     ("wroclaw", "przemysl"),
-    # 3. Łódź
-    ("lodz", "sanok"),
-    ("lodz", "krosno"),
-    ("lodz", "przemysl"),
+    # 3. Łódź Fabryczna WPA
+    ("lodz_fabryczna", "sanok"),
+    ("lodz_fabryczna", "krosno"),
+    ("lodz_fabryczna", "przemysl"),
 ]
 
-HUB_CITIES = {"warszawa", "wroclaw", "lodz"}
+HUB_CITIES = {"warszawa", "wroclaw", "lodz_fabryczna"}
 
 
 class ArgusSentinel:
