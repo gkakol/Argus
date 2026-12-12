@@ -362,7 +362,9 @@ class ArgusSentinel:
         for d in dates:
             time.sleep(0.03)
             if self.mode == "lite":
-                t_courses, r_courses = self.core.fetch_roundtrip_day(origin, dest, d)
+                t_courses, r_courses = self.core.fetch_roundtrip_day(
+                    origin, dest, d, prev_snapshot=combined_prev
+                )
             else:
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
                     origin, dest, d, check_seats=True, prev_snapshot=combined_prev
