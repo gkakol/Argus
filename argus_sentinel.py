@@ -6,9 +6,17 @@ import glob
 import json
 import os
 import sys
+import threading
 import time
 from typing import Dict, List, Tuple
 import requests
+
+# Wymuszenie natychmiastowego wypisywania logów w konsoli (bez buforowania w GitHub Actions)
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.stderr.reconfigure(line_buffering=True)
+except Exception:
+    pass
 
 from argus_core import ArgusCore, Departure
 from argus_core_lite import ArgusCoreLite
@@ -29,8 +37,16 @@ MANIFEST_FILE = os.path.join(DATA_DIR, "manifest.json")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
 DAYS_PL = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]
-
 PL_TZ = ZoneInfo("Europe/Warsaw")
+
+_print_lock = threading.Lock()
+
+
+def log_live(msg: str):
+    """Wypisuje komunikat natychmiast na ekran z wymuszonym flush (bez mieszania linii między wątkami)."""
+    with _print_lock:
+        print(msg, flush=True)
+
 
 def get_pl_now() -> datetime:
     return datetime.now(PL_TZ)
@@ -183,7 +199,7 @@ class ArgusSentinel:
                 with open(HORIZON_FILE, "w", encoding="utf-8") as f:
                     f.write(new_furthest)
         except Exception as e:
-            print(f"[WARN] Błąd sprawdzania horyzontu: {e}")
+            log_live(f"[WARN] Błąd sprawdzania horyzontu: {e}")
 
     # =====================================================================
     #        2. ANALIZA ZMIAN (ZDARZENIA STRUKTURALNE DO GRUPOWANIA)
@@ -328,9 +344,9 @@ class ArgusSentinel:
                     timeout=8,
                 )
                 if r.status_code not in (200, 204):
-                    print(f"  ⚠️ [DISCORD] Kod odpowiedzi {r.status_code}: {r.text}")
+                    log_live(f"  ⚠️ [DISCORD] Kod odpowiedzi {r.status_code}: {r.text}")
             except Exception as e:
-                print(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
+                log_live(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
 
     # =====================================================================
     #                     3. ORKIESTRACJA SKANOWANIA
@@ -342,18 +358,22 @@ class ArgusSentinel:
         dest: str,
         dates: List[str],
     ) -> List[dict]:
+        t0 = time.time()
+        total_d = len(dates)
+        route_tag = f"{origin.upper()} <-> {dest.upper()}"
+        log_live(f"  ▶️ [START] {route_tag} ({total_d} dni do sprawdzenia)...")
+
         csv_there = self.core.get_csv_filename(origin, dest)
         csv_return = self.core.get_csv_filename(dest, origin)
 
         snap_there = self.core.load_previous_snapshot(csv_there)
         snap_return = self.core.load_previous_snapshot(csv_return)
-
         combined_prev = {**snap_there, **snap_return}
 
         collected_there: List[Departure] = []
         collected_return: List[Departure] = []
 
-        for d in dates:
+        for idx, d in enumerate(dates, start=1):
             time.sleep(0.03)
             if self.mode == "lite":
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
@@ -365,6 +385,13 @@ class ArgusSentinel:
                 )
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
+
+            if idx == 1 or idx % 10 == 0 or idx == total_d:
+                elapsed_r = time.time() - t0
+                log_live(
+                    f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
+                    f"Pobrano łącznie: {len(collected_there) + len(collected_return)} kursów | {elapsed_r:.1f}s"
+                )
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
@@ -387,6 +414,12 @@ class ArgusSentinel:
         Dla odnóg (Krosno, Przemyśl) pobiera tylko ceny (1 zapytanie/dzień) i przepisuje miejsca
         z głównego autokaru tej samej fali przesiadkowej (Niebylec / Rzeszów).
         """
+        t0 = time.time()
+        total_d = len(dates)
+        role_tag = "BAZA/MIEJSCA" if is_anchor else "ODNOGA/CENY"
+        route_tag = f"[{role_tag}] {origin.upper()} <-> {dest.upper()}"
+        log_live(f"  ▶️ START {route_tag} ({total_d} dni)...")
+
         csv_there = self.core.get_csv_filename(origin, dest)
         csv_return = self.core.get_csv_filename(dest, origin)
 
@@ -397,7 +430,9 @@ class ArgusSentinel:
         collected_there: List[Departure] = []
         collected_return: List[Departure] = []
 
-        for d in dates:
+        step_log = 5 if is_anchor else 15
+
+        for idx, d in enumerate(dates, start=1):
             time.sleep(0.03)
             t_courses, r_courses = self.core.fetch_roundtrip_day(
                 origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
@@ -421,6 +456,18 @@ class ArgusSentinel:
 
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
+
+            if idx == 1 or idx % step_log == 0 or idx == total_d:
+                elapsed_r = time.time() - t0
+                sample_info = ""
+                if t_courses:
+                    sample_c = t_courses[0]
+                    s_txt = f"{sample_c.free_seats} msc." if sample_c.free_seats >= 0 else "B/D"
+                    sample_info = f" | np. {sample_c.departure_time}: {sample_c.price:.2f}zł ({s_txt})"
+                log_live(
+                    f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
+                    f"Kursy: {len(collected_there) + len(collected_return)}{sample_info} | {elapsed_r:.1f}s"
+                )
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
@@ -469,12 +516,12 @@ class ArgusSentinel:
         start_time = time.time()
         now_ts = get_pl_now().strftime("%Y-%m-%d %H:%M:%S")
 
-        print("=" * 65)
-        print(f"👁️ ARGUS SENTINEL: RADAR Z GRUPOWANIEM PRZESIADEK [TRYB: {self.mode.upper()}]")
-        print(f"🕒 Czas rozpoczęcia: {now_ts}")
-        print("=" * 65)
+        log_live("=" * 65)
+        log_live(f"👁️ ARGUS SENTINEL: RADAR Z GRUPOWANIEM PRZESIADEK [TRYB: {self.mode.upper()}]")
+        log_live(f"🕒 Czas rozpoczęcia (PL): {now_ts}")
+        log_live("=" * 65)
 
-        print("\n🔍 [1/3] Sprawdzanie aktywnego horyzontu sprzedaży...")
+        log_live("\n🔍 [1/3] Sprawdzanie aktywnego horyzontu sprzedaży...")
         prev_h = ""
         if os.path.isfile(HORIZON_FILE):
             try:
@@ -484,7 +531,7 @@ class ArgusSentinel:
                 pass
 
         furthest_date, total_days = self.detect_sales_horizon(prev_h)
-        print(f"✅ Horyzont: {furthest_date} ({total_days} dni w kalendarzu)")
+        log_live(f"✅ Horyzont: {furthest_date} ({total_days} dni w kalendarzu)")
         self.check_and_notify_horizon(furthest_date)
 
         dates_to_scan = [
@@ -492,10 +539,8 @@ class ArgusSentinel:
             for i in range(total_days)
         ]
 
-        print(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji (18 plików CSV)...")
+        log_live(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji (18 plików CSV)...")
 
-        # W trybie FULL najpierw skanujemy główne relacje bazowe (Sanok),
-        # aby odziedziczyć wolne miejsca dla wspólnych przesiadek (Krosno / Przemyśl) i skrócić czas skanu o ~65%.
         anchor_routes = [r for r in TARGET_ROUTES if r[1] == "sanok"]
         branch_routes = [r for r in TARGET_ROUTES if r[1] != "sanok"]
         shared_seats_map: Dict[Tuple[str, str, str, str], int] = {}
@@ -503,6 +548,7 @@ class ArgusSentinel:
         all_raw_events = []
 
         if self.mode == "full":
+            log_live("🔹 Etap 2A: Skanowanie bazowych relacji (Sanok) z pomiarem wolnych foteli...")
             with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
                     executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, True): (orig, dst)
@@ -513,10 +559,11 @@ class ArgusSentinel:
                     try:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
-                        print(f"  ✅ [BAZA] Zakończono: {orig.upper()} <-> {dst.upper()} (Zmiany: {len(route_events)})")
+                        log_live(f"  ✅ [BAZA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
-                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+                        log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
+            log_live(f"\n🔹 Etap 2B: Skanowanie odnóg przesiadkowych (Krosno/Przemyśl) — zapamiętano {len(shared_seats_map)} fal miejsc...")
             with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
                     executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, False): (orig, dst)
@@ -527,9 +574,9 @@ class ArgusSentinel:
                     try:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
-                        print(f"  ✅ [ODNOGA] Zakończono: {orig.upper()} <-> {dst.upper()} (Zmiany: {len(route_events)})")
+                        log_live(f"  ✅ [ODNOGA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
-                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+                        log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
         else:
             with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
@@ -541,29 +588,28 @@ class ArgusSentinel:
                     try:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
-                        print(f"  ✅ Zakończono: {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                        log_live(f"  ✅ [GOTOWE] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
-                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+                        log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
-        # Aktualizacja manifestu dla strony webowej
         self.write_manifest(furthest_date, total_days)
 
         grouped_messages = self.format_grouped_alerts(all_raw_events)
 
-        print(
+        log_live(
             f"\n📢 [3/3] Podsumowanie: {len(all_raw_events)} zmian cząstkowych "
             f"skonsolidowano do {len(grouped_messages)} powiadomień Discord."
         )
         if grouped_messages:
             self.send_discord_messages(grouped_messages)
-            print("  🚀 Skonsolidowane alerty zostały wysłane na Discorda!")
+            log_live("  🚀 Skonsolidowane alerty zostały wysłane na Discorda!")
         else:
-            print("  ℹ️ Brak nowych zdarzeń alertowych w tym cyklu.")
+            log_live("  ℹ️ Brak nowych zdarzeń alertowych w tym cyklu.")
 
         elapsed = time.time() - start_time
-        print("\n" + "=" * 65)
-        print(f"⏱️ CAŁOŚĆ WYKONANA W CZASIE: {elapsed:.2f} s")
-        print("=" * 65)
+        log_live("\n" + "=" * 65)
+        log_live(f"⏱️ CAŁOŚĆ WYKONANA W CZASIE: {elapsed:.2f} s")
+        log_live("=" * 65)
 
 
 if __name__ == "__main__":
