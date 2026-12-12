@@ -78,8 +78,8 @@ ALL_STOPS = {
     "wroclaw": {"id": "77", "name": "WROCŁAW PKS Polbus"},
     "zagorz": {"id": "68", "name": "ZAGÓRZ osiedle"},
     "zarnow": {"id": "115", "name": "ŻARNÓW Pl.Piłsudskiego/Rynek"},
-    "lodz_fabryczna": {"id": "93", "name": "ŁÓDŹ FABRYCZNA WPA"},
-    "lodz": {"id": "88", "name": "ŁÓDŹ KALISKA Włókniarzy/Karolewska"},
+    "lodz": {"id": "93", "name": "ŁÓDŹ FABRYCZNA WPA"},
+    "lodz_kaliska": {"id": "88", "name": "ŁÓDŹ KALISKA Włókniarzy/Karolewska"},
     "loniow": {"id": "53", "name": "ŁONIÓW"},
 }
 
@@ -96,13 +96,13 @@ CSV_FIELDNAMES = [
 @dataclass
 class Departure:
     route_id: str
-    date: str  # DD.MM.YYYY
-    departure_time: str  # HH:MM
-    arrival_time: str  # HH:MM
+    date: str
+    departure_time: str
+    arrival_time: str
     origin: str
     destination: str
     price: float
-    free_seats: int = -1  # Przepisane z ostatniego CSV lub -1 jeśli brak historii
+    free_seats: int = -1
     direction: str = "THERE"
     is_sold_out: bool = False
 
@@ -127,15 +127,15 @@ class ArgusCoreLite:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
             retries = Retry(
-                total=3, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504]
+                total=1, backoff_factor=0.3, status_forcelist=[502, 503, 504]
             )
             adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=5, pool_maxsize=10
+                max_retries=retries, pool_connections=2, pool_maxsize=4
             )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
             try:
-                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=8)
+                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=6)
             except Exception:
                 pass
             self._thread_local.session = s
@@ -181,13 +181,13 @@ class ArgusCoreLite:
 
     def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        for _ in range(2):
+        for attempt in range(2):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=7
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=6
                 )
                 if r.status_code != 200:
-                    time.sleep(0.08)
+                    time.sleep(0.25)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -196,7 +196,8 @@ class ArgusCoreLite:
                 if isinstance(data, dict):
                     return data
             except Exception:
-                time.sleep(0.08)
+                if attempt == 0:
+                    time.sleep(0.3)
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
@@ -300,10 +301,6 @@ class ArgusCoreLite:
         return prev_map
 
     def save_and_rotate_csv(self, csv_file: str, courses: List[Departure]):
-        """
-        Zapisuje zmiany cen do CSV z deduplikacją.
-        Liczba wolnych miejsc jest przepisywana z ostatniego pomiaru dla tego kursu.
-        """
         if not courses:
             return
 
@@ -391,19 +388,21 @@ class ArgusCoreLite:
         t_stop = self.resolve_stop(destination)
         date_str = self.normalize_date(target_date)
 
-        # Jeśli nie podano snapshotu z zewnątrz, wczytujemy bezpośrednio z odpowiednich plików CSV
         if prev_snapshot is None:
             snap_t = self.load_previous_snapshot(self.get_csv_filename(origin, destination))
             snap_r = self.load_previous_snapshot(self.get_csv_filename(destination, origin))
             prev_snapshot = {**snap_t, **snap_r}
 
-        logger.info(f"[LITE] Odpytywanie {f_stop['name']} <-> {t_stop['name']} na {date_str}...")
-
         there_base, return_base = self.query_roundtrip_raw(
             f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
         )
         if not there_base and not return_base:
-            return [], []
+            time.sleep(1.5)
+            there_base, return_base = self.query_roundtrip_raw(
+                f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
+            )
+            if not there_base and not return_base:
+                return [], []
 
         there_courses: List[Departure] = []
         return_courses: List[Departure] = []
