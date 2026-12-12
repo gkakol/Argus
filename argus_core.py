@@ -96,14 +96,14 @@ CSV_FIELDNAMES = [
 @dataclass
 class Departure:
     route_id: str
-    date: str  # DD.MM.YYYY
-    departure_time: str  # HH:MM
-    arrival_time: str  # HH:MM
+    date: str
+    departure_time: str
+    arrival_time: str
     origin: str
     destination: str
     price: float
-    free_seats: int
-    direction: str  # "THERE" lub "RETURN"
+    free_seats: int = -1
+    direction: str = "THERE"
     is_sold_out: bool = False
 
     def to_dict(self) -> dict:
@@ -111,6 +111,11 @@ class Departure:
 
 
 class ArgusCore:
+    """
+    Pełny silnik skanowania cen oraz dokładnej liczby wolnych miejsc (binary search)
+    z podwójną weryfikacją nagłych zer (ochrona przed chwilowymi timeoutami API).
+    """
+
     def __init__(self, max_capacity: int = 70, data_dir: str = "data"):
         self.max_capacity = max_capacity
         self.data_dir = data_dir
@@ -123,10 +128,10 @@ class ArgusCore:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
             retries = Retry(
-                total=3, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504]
+                total=3, backoff_factor=0.35, status_forcelist=[500, 502, 503, 504]
             )
             adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=5, pool_maxsize=10
+                max_retries=retries, pool_connections=6, pool_maxsize=12
             )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
@@ -177,13 +182,13 @@ class ArgusCore:
 
     def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        for _ in range(2):
+        for attempt in range(3):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=7
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=9
                 )
                 if r.status_code != 200:
-                    time.sleep(0.08)
+                    time.sleep(0.15 * (attempt + 1))
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -192,7 +197,7 @@ class ArgusCore:
                 if isinstance(data, dict):
                     return data
             except Exception:
-                time.sleep(0.08)
+                time.sleep(0.2 * (attempt + 1))
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
@@ -267,7 +272,7 @@ class ArgusCore:
         return there, ret
 
     # =====================================================================
-    #               WARSTWA PAMIĘCI I BAZY DANYCH (CSV)
+    #               WARSTWA BAZY DANYCH (CSV)
     # =====================================================================
 
     def get_csv_filename(self, origin: str, destination: str) -> str:
@@ -281,16 +286,15 @@ class ArgusCore:
             return prev_map
         try:
             with open(csv_file, "r", encoding="utf-8") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
+                for row in csv.DictReader(f):
                     d = row.get("Data kursu")
                     h = row.get("Godzina odjazdu") or row.get("Godzina")
-                    s = row.get("Wolne miejsca", "")
+                    s = str(row.get("Wolne miejsca", "")).strip()
                     p = row.get("Cena (PLN)")
                     if d and h:
                         prev_map[(d, h)] = {
                             "seats": int(s) if s.isdigit() else -1,
-                            "price": float(p) if p else 0.0
+                            "price": float(p) if p else 0.0,
                         }
         except Exception as e:
             logger.debug(f"Brak lub błąd odczytu {csv_file}: {e}")
@@ -323,11 +327,12 @@ class ArgusCore:
         for c in courses:
             prev = last_state.get((c.date, c.departure_time))
             is_changed = True
+            seats_str = "B/D" if c.free_seats < 0 else str(c.free_seats)
+
             if prev:
                 prev_price = float(prev.get("Cena (PLN)", 0))
-                prev_seats_str = str(prev.get("Wolne miejsca", "-1"))
-                prev_seats = int(prev_seats_str) if prev_seats_str.isdigit() else -1
-                if abs(c.price - prev_price) < 0.01 and c.free_seats == prev_seats:
+                prev_seats = str(prev.get("Wolne miejsca", "B/D")).strip()
+                if abs(c.price - prev_price) < 0.01 and seats_str == prev_seats:
                     is_changed = False
 
             if is_changed:
@@ -337,7 +342,7 @@ class ArgusCore:
                     "Godzina odjazdu": c.departure_time,
                     "Godzina przyjazdu": c.arrival_time,
                     "Cena (PLN)": f"{c.price:.2f}",
-                    "Wolne miejsca": "B/D" if c.free_seats < 0 else str(c.free_seats),
+                    "Wolne miejsca": seats_str,
                 })
 
         combined = existing_rows + new_rows
@@ -370,8 +375,80 @@ class ArgusCore:
             writer.writerows(active_rows)
 
     # =====================================================================
-    #          PRAWDZIWY, BŁYSKAWICZNY WARM-START + KOLEKTYWNY BS
+    #        WYZNACZANIE LICZBY MIEJSC Z OCHRONĄ PRZED FAŁSZYWYMI ZERAMI
     # =====================================================================
+
+    def _find_exact_seats(
+        self,
+        from_id: str,
+        from_name: str,
+        to_id: str,
+        to_name: str,
+        date_str: str,
+        dep_time: str,
+        is_there: bool,
+        prev_seats: int = -1,
+    ) -> int:
+        """
+        Wyszukuje maksymalną liczbę dostępnych biletów (1..max_capacity).
+        Jeśli wynik wynosi 0, a poprzedni pomiar pokazywał > 5 miejsc,
+        wykonuje ponowną weryfikację, aby wyeliminować chwilowe timeouty API.
+        """
+        low = 1
+        high = self.max_capacity
+        best = 0
+        had_network_error = False
+
+        # Szybkie sprawdzenie najpierw wokół poprzedniej znanej wartości (optymalizacja)
+        if 1 <= prev_seats <= self.max_capacity:
+            t_p, r_p = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=prev_seats)
+            if t_p is None and r_p is None:
+                had_network_error = True
+            else:
+                bucket = (t_p if is_there else r_p) or {}
+                if dep_time in bucket:
+                    best = prev_seats
+                    low = prev_seats + 1
+                else:
+                    high = prev_seats - 1
+
+        while low <= high:
+            mid = (low + high) // 2
+            time.sleep(0.02)
+            t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=mid)
+            if t_m is None and r_m is None:
+                had_network_error = True
+                # Przy błędzie sieci nie zakładamy od razu braku miejsc — próbujemy ponownie raz
+                time.sleep(0.35)
+                t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=mid)
+                if t_m is None and r_m is None:
+                    break
+
+            bucket = (t_m if is_there else r_m) or {}
+            if dep_time in bucket:
+                best = mid
+                low = mid + 1
+            else:
+                high = mid - 1
+
+        # Podwójna weryfikacja podejrzanego spadku do 0
+        if best == 0 and (prev_seats > 5 or had_network_error):
+            time.sleep(0.6)
+            t_v, r_v = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=1)
+            if t_v is None and r_v is None:
+                # Błąd połączenia — zachowaj poprzedni stan zamiast wpisywać fałszywe 0
+                logger.warning(f"[ANTI-GLITCH] Timeout dla {date_str} {dep_time} — zachowuję {prev_seats} msc.")
+                return prev_seats if prev_seats >= 0 else -1
+
+            bucket_v = (t_v if is_there else r_v) or {}
+            if dep_time in bucket_v:
+                # Kurs jednak jest dostępny — uruchamiamy pełny binary search od nowa
+                logger.info(f"[ANTI-GLITCH] Odzyskano kurs {date_str} {dep_time} po chwilowej czkawce API.")
+                return self._find_exact_seats(
+                    from_id, from_name, to_id, to_name, date_str, dep_time, is_there, prev_seats=-1
+                )
+
+        return best
 
     def fetch_roundtrip_day(
         self,
@@ -385,146 +462,67 @@ class ArgusCore:
         t_stop = self.resolve_stop(destination)
         date_str = self.normalize_date(target_date)
 
-        logger.info(f"Odpytywanie {f_stop['name']} <-> {t_stop['name']} na {date_str}...")
-
         there_base, return_base = self.query_roundtrip_raw(
             f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
         )
         if not there_base and not return_base:
             return [], []
 
-        all_courses = []
-        for dep, info in (there_base or {}).items():
-            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
-            p_seats = prev["seats"] if (prev and prev["seats"] > 0) else None
-            all_courses.append({
-                "dep": dep, "info": info, "direction": "THERE",
-                "low": 1, "high": self.max_capacity, "exact": 1,
-                "prev_seats": p_seats, "solved": False
-            })
-
-        for dep, info in (return_base or {}).items():
-            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
-            p_seats = prev["seats"] if (prev and prev["seats"] > 0) else None
-            all_courses.append({
-                "dep": dep, "info": info, "direction": "RETURN",
-                "low": 1, "high": self.max_capacity, "exact": 1,
-                "prev_seats": p_seats, "solved": False
-            })
-
-        if check_seats and all_courses:
-            cache = {1: (set(there_base.keys()), set(return_base.keys()))}
-
-            warm_candidates = [c for c in all_courses if c["prev_seats"] and 1 < c["prev_seats"] <= self.max_capacity]
-            if warm_candidates:
-                probes_needed = sorted({c["prev_seats"] for c in warm_candidates}, reverse=True)
-                for p in probes_needed:
-                    if p not in cache:
-                        t_m, r_m = self.query_roundtrip_raw(
-                            f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, p
-                        )
-                        if t_m is not None:
-                            cache[p] = (set(t_m.keys()), set(r_m.keys()))
-
-                for c in warm_candidates:
-                    p = c["prev_seats"]
-                    if p in cache:
-                        active = cache[p][0] if c["direction"] == "THERE" else cache[p][1]
-                        if c["dep"] in active:
-                            p_plus = min(self.max_capacity, p + 2)
-                            if p_plus == p:
-                                c["exact"] = p
-                                c["solved"] = True
-                            else:
-                                if p_plus not in cache:
-                                    t_m, r_m = self.query_roundtrip_raw(
-                                        f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, p_plus
-                                    )
-                                    if t_m is not None:
-                                        cache[p_plus] = (set(t_m.keys()), set(r_m.keys()))
-
-                                if p_plus in cache:
-                                    active_plus = cache[p_plus][0] if c["direction"] == "THERE" else cache[p_plus][1]
-                                    c["exact"] = p_plus if c["dep"] in active_plus else p
-                                    c["solved"] = True
-                        else:
-                            c["high"] = p - 1
-                            c["exact"] = 1
-
-            unsolved = [c for c in all_courses if not c["solved"]]
-            fresh = [c for c in unsolved if c["high"] == self.max_capacity]
-            if fresh:
-                for probe in [self.max_capacity, 50]:
-                    if probe not in cache:
-                        t_m, r_m = self.query_roundtrip_raw(
-                            f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, probe
-                        )
-                        if t_m is not None:
-                            cache[probe] = (set(t_m.keys()), set(r_m.keys()))
-
-                    if probe in cache:
-                        for c in fresh:
-                            active = cache[probe][0] if c["direction"] == "THERE" else cache[probe][1]
-                            if c["dep"] in active:
-                                c["low"] = probe
-                                c["exact"] = max(c["exact"], probe)
-                            else:
-                                c["high"] = min(c["high"], probe - 1)
-
-            while True:
-                pending = [c for c in all_courses if not c["solved"] and c["low"] < c["high"]]
-                if not pending:
-                    break
-
-                mid = (pending[0]["low"] + pending[0]["high"]) // 2
-
-                if mid not in cache:
-                    t_m, r_m = self.query_roundtrip_raw(
-                        f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, mid
-                    )
-                    if t_m is None:
-                        break
-                    cache[mid] = (set(t_m.keys()), set(r_m.keys()))
-
-                active_there, active_ret = cache[mid]
-
-                for c in pending:
-                    active = active_there if c["direction"] == "THERE" else active_ret
-                    if c["dep"] in active:
-                        c["exact"] = mid
-                        c["low"] = mid + 1
-                    else:
-                        c["high"] = mid - 1
-
         there_courses: List[Departure] = []
         return_courses: List[Departure] = []
 
-        for c in all_courses:
-            is_there = (c["direction"] == "THERE")
-            orig_name = f_stop["name"] if is_there else t_stop["name"]
-            dest_name = t_stop["name"] if is_there else f_stop["name"]
-            route_slug = (
-                f"{self._normalize_string(origin)}_{self._normalize_string(destination)}"
-                if is_there
-                else f"{self._normalize_string(destination)}_{self._normalize_string(origin)}"
+        slug_there = f"{self._normalize_string(origin)}_{self._normalize_string(destination)}"
+        slug_ret = f"{self._normalize_string(destination)}_{self._normalize_string(origin)}"
+
+        for dep, info in (there_base or {}).items():
+            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
+            prev_s = prev.get("seats", -1) if prev else -1
+            seats = (
+                self._find_exact_seats(
+                    f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"],
+                    date_str, dep, is_there=True, prev_seats=prev_s
+                )
+                if check_seats else prev_s
+            )
+            there_courses.append(
+                Departure(
+                    route_id=f"{slug_there}_{date_str}_{dep.replace(':', '')}",
+                    date=date_str,
+                    departure_time=info["dep"],
+                    arrival_time=info["arr"],
+                    origin=f_stop["name"],
+                    destination=t_stop["name"],
+                    price=info["price"],
+                    free_seats=seats,
+                    direction="THERE",
+                    is_sold_out=(seats == 0),
+                )
             )
 
-            dep_obj = Departure(
-                route_id=f"{route_slug}_{date_str}_{c['dep'].replace(':', '')}",
-                date=date_str,
-                departure_time=c["info"]["dep"],
-                arrival_time=c["info"]["arr"],
-                origin=orig_name,
-                destination=dest_name,
-                price=c["info"]["price"],
-                free_seats=c["exact"],
-                direction=c["direction"],
-                is_sold_out=(c["exact"] == 0),
+        for dep, info in (return_base or {}).items():
+            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
+            prev_s = prev.get("seats", -1) if prev else -1
+            seats = (
+                self._find_exact_seats(
+                    f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"],
+                    date_str, dep, is_there=False, prev_seats=prev_s
+                )
+                if check_seats else prev_s
             )
-            if is_there:
-                there_courses.append(dep_obj)
-            else:
-                return_courses.append(dep_obj)
+            return_courses.append(
+                Departure(
+                    route_id=f"{slug_ret}_{date_str}_{dep.replace(':', '')}",
+                    date=date_str,
+                    departure_time=info["dep"],
+                    arrival_time=info["arr"],
+                    origin=t_stop["name"],
+                    destination=f_stop["name"],
+                    price=info["price"],
+                    free_seats=seats,
+                    direction="RETURN",
+                    is_sold_out=(seats == 0),
+                )
+            )
 
         there_courses.sort(key=lambda x: x.departure_time)
         return_courses.sort(key=lambda x: x.departure_time)
