@@ -279,6 +279,9 @@
     .badge-low { background: var(--amber-bg); color: var(--amber); }
     .badge-sold { background: var(--red-alert-bg); color: var(--red-alert); }
     .badge-arch { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
+    .badge-transit { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+    tr.row-departed { opacity: 0.58; }
+    tr.row-departed:hover { opacity: 0.9; }
 
     .star-btn {
       background: none;
@@ -623,6 +626,21 @@
     return `${yyyy}-${mm}-${dd}`;
   }
 
+  function computeCourseTimestamps(dateISO, dep, arr) {
+    const depDt = new Date(`${dateISO}T${dep}:00`);
+    let arrDt = null;
+    if (arr && arr !== "--:--") {
+      arrDt = new Date(`${dateISO}T${arr}:00`);
+      if (arrDt <= depDt) {
+        arrDt.setDate(arrDt.getDate() + 1);
+      }
+    } else {
+      arrDt = new Date(depDt.getTime() + 7 * 3600 * 1000);
+    }
+    const holdUntil = new Date(arrDt.getTime() + 2 * 3600 * 1000);
+    return { depDt, arrDt, holdUntil };
+  }
+
   function getHubKey(fromSlug, toSlug) {
     if (["warszawa", "wroclaw", "lodz"].includes(fromSlug)) return fromSlug;
     return toSlug;
@@ -665,7 +683,8 @@
       document.getElementById("subCyclesInfo").textContent = "Uruchom workflow, aby zapisać czasy cykli";
     }
 
-    const todayISO = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     document.getElementById("waveDate").value = todayISO;
 
     const courseMap = new Map();
@@ -698,6 +717,10 @@
 
         const dateISO = parseDatePL(dStr);
         const id = `${routeKey}_${dStr}_${dep}`;
+        const { depDt, arrDt, holdUntil } = computeCourseTimestamps(dateISO, dep, arr);
+        const isExpired = isArchiveFile || now > holdUntil;
+        const isInTransit = !isExpired && now >= depDt && now <= arrDt;
+        const isArrivedHold = !isExpired && now > arrDt && now <= holdUntil;
 
         if (!courseMap.has(id)) {
           courseMap.set(id, {
@@ -719,7 +742,9 @@
             minPrice: price,
             maxPrice: price,
             seats,
-            isArchive: isArchiveFile || dateISO < todayISO,
+            isArchive: isExpired,
+            isInTransit,
+            isArrivedHold,
             history: []
           });
         }
@@ -777,7 +802,7 @@
 
   function renderDeals() {
     const container = document.getElementById("dealsContainer");
-    let list = allCourses.filter(c => !c.isArchive);
+    let list = allCourses.filter(c => !c.isArchive && !c.isInTransit && !c.isArrivedHold);
 
     if (state.hub !== "ALL") list = list.filter(c => c.hubUpper === state.hub);
     if (state.dir === "FROM_PODK") list = list.filter(c => c.isFromPodk);
@@ -865,15 +890,19 @@
         `;
       }
 
+      const hasDeparted = c.isArchive || c.isInTransit || c.isArrivedHold;
       let statusBadge = `<span class="badge badge-ok">W sprzedaży</span>`;
-      if (c.isArchive) statusBadge = `<span class="badge badge-arch">Odbyty</span>`;
+      if (c.isArchive) statusBadge = `<span class="badge badge-arch">Zakończony</span>`;
+      else if (c.isArrivedHold) statusBadge = `<span class="badge badge-arch">Dojechał (bufor +2h)</span>`;
+      else if (c.isInTransit) statusBadge = `<span class="badge badge-transit">🚌 W trasie (wyjechał)</span>`;
       else if (c.seats === 0) statusBadge = `<span class="badge badge-sold">Wyprzedany</span>`;
       else if (c.seats > 0 && c.seats <= 5) statusBadge = `<span class="badge badge-low">Ostatnie ${c.seats}</span>`;
 
       const starred = watchlist.has(c.id) ? "starred" : "";
+      const rowClass = hasDeparted ? "row-departed" : "";
 
       return `
-        <tr onclick="openHistory('${c.id}')" style="cursor:pointer;">
+        <tr class="${rowClass}" onclick="openHistory('${c.id}')" style="cursor:pointer;">
           <td onclick="event.stopPropagation(); toggleStar('${c.id}')">
             <button class="star-btn ${starred}" title="Obserwuj kurs">${starred ? "★" : "☆"}</button>
           </td>
@@ -888,7 +917,7 @@
           <td>${seatHtml}</td>
           <td onclick="event.stopPropagation()">
             ${statusBadge}
-            ${!c.isArchive ? `<a class="buy-link" href="https://neobus.pl/" target="_blank" rel="noopener">Kup &nearr;</a>` : ""}
+            ${!hasDeparted ? `<a class="buy-link" href="https://neobus.pl/" target="_blank" rel="noopener">Kup &nearr;</a>` : ""}
           </td>
         </tr>
       `;
@@ -1087,5 +1116,3 @@
 </script>
 </body>
 </html>
-
-Analizuję
