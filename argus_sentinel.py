@@ -1,6 +1,7 @@
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 import glob
 import json
 import os
@@ -27,6 +28,12 @@ MANIFEST_FILE = os.path.join(DATA_DIR, "manifest.json")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
 DAYS_PL = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]
+
+PL_TZ = ZoneInfo("Europe/Warsaw")
+
+def get_pl_now() -> datetime:
+    return datetime.now(PL_TZ)
+
 
 # Posortowane relacje: Warszawa -> Wrocław -> Łódź Fabryczna WPA (18 kierunków w CSV)
 TARGET_ROUTES = [
@@ -367,7 +374,19 @@ class ArgusSentinel:
         return events_there + events_return
 
     def write_manifest(self, furthest_date: str, total_days: int):
-        """Generuje data/manifest.json dla frontendu webowego (GitHub Pages)."""
+        """Generuje data/manifest.json z czasem polskim (Europe/Warsaw) oraz osobnymi znacznikami FULL i LITE."""
+        prev_manifest = {}
+        if os.path.isfile(MANIFEST_FILE):
+            try:
+                with open(MANIFEST_FILE, "r", encoding="utf-8") as f:
+                    prev_manifest = json.load(f)
+            except Exception:
+                prev_manifest = {}
+
+        now_pl = get_pl_now().strftime("%Y-%m-%d %H:%M:%S")
+        last_full = now_pl if self.mode == "full" else prev_manifest.get("last_full_at")
+        last_lite = now_pl if self.mode == "lite" else prev_manifest.get("last_lite_at")
+
         active_files = sorted([
             os.path.basename(p) for p in glob.glob(os.path.join(DATA_DIR, "ceny_*.csv"))
         ])
@@ -375,8 +394,11 @@ class ArgusSentinel:
             os.path.basename(p) for p in glob.glob(os.path.join(DATA_DIR, "archive", "arch_ceny_*.csv"))
         ])
         manifest = {
-            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "scan_mode": self.mode,
+            "updated_at": now_pl,
+            "timezone": "Europe/Warsaw",
+            "last_mode": self.mode,
+            "last_full_at": last_full,
+            "last_lite_at": last_lite,
             "horizon_date": furthest_date,
             "total_days": total_days,
             "max_capacity": MAX_CAPACITY,
@@ -388,7 +410,7 @@ class ArgusSentinel:
 
     def run(self):
         start_time = time.time()
-        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now_ts = get_pl_now().strftime("%Y-%m-%d %H:%M:%S")
 
         print("=" * 65)
         print(f"👁️ ARGUS SENTINEL: RADAR Z GRUPOWANIEM PRZESIADEK [TRYB: {self.mode.upper()}]")
