@@ -25,7 +25,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 2
+PARALLEL_WORKERS = 4
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -374,7 +374,7 @@ class ArgusSentinel:
         collected_return: List[Departure] = []
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.25)
+            time.sleep(0.03)
             if self.mode == "lite":
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
                     origin, dest, d, prev_snapshot=combined_prev
@@ -433,7 +433,7 @@ class ArgusSentinel:
         step_log = 5 if is_anchor else 15
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.25)
+            time.sleep(0.03)
             t_courses, r_courses = self.core.fetch_roundtrip_day(
                 origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
             )
