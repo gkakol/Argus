@@ -23,6 +23,8 @@ DATA_DIR = "data"
 HORIZON_FILE = os.path.join(DATA_DIR, "horizon_boundary.txt")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
+DAYS_PL = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]
+
 # Posortowane relacje: Warszawa -> Wrocław -> Łódź (18 kierunków w CSV)
 TARGET_ROUTES = [
     # 1. Warszawa
@@ -50,6 +52,15 @@ class ArgusSentinel:
         else:
             self.core = ArgusCore(max_capacity=MAX_CAPACITY, data_dir=DATA_DIR)
         os.makedirs(DATA_DIR, exist_ok=True)
+
+    @staticmethod
+    def format_date_with_weekday(date_str: str) -> str:
+        """Zwraca datę ze skrótem dnia tygodnia, np. '12.12.2026 (Sb)'."""
+        try:
+            dt = datetime.strptime(date_str, "%d.%m.%Y")
+            return f"{date_str} ({DAYS_PL[dt.weekday()]})"
+        except Exception:
+            return date_str
 
     # =====================================================================
     #                  1. RADAR HORYZONTU SPRZEDAŻY
@@ -148,10 +159,11 @@ class ArgusSentinel:
 
             diff_days = (d_new - d_prev).days
             if diff_days >= 3:
+                new_label = self.format_date_with_weekday(new_furthest)
+                prev_label = self.format_date_with_weekday(prev)
                 msg = (
-                    f"📢 **OTWARTO NOWĄ PULĘ BILETÓW!** @everyone\n\n"
-                    f"📅 Sprzedaż wydłużona do: **{new_furthest}** (wcześniej: `{prev}`, **+{diff_days} dni**)\n"
-                    f"🔗 Sprawdź bilety na: https://neobus.pl/"
+                    f"📢 **NOWA PULA BILETÓW!** @everyone\n"
+                    f"📅 Do: **{new_label}** (wcześniej: `{prev_label}`, **+{diff_days} dni**) | https://neobus.pl/"
                 )
                 self.send_discord_messages([msg])
                 with open(HORIZON_FILE, "w", encoding="utf-8") as f:
@@ -174,17 +186,14 @@ class ArgusSentinel:
         podkarpacie_slug: str,
     ) -> List[dict]:
         """
-        Zamiast gotowych tekstów zwraca ustrukturyzowane zdarzenia,
-        co pozwala połączyć wspólne przesiadki (Niebylec/Rzeszów) w jeden alert.
+        Zwraca ustrukturyzowane zdarzenia, aby połączyć wspólne przesiadki
+        (Niebylec / Rzeszów) w pojedyncze powiadomienie na Discordzie.
         """
         events = []
 
         for c in current_courses:
             prev = prev_dict.get((c.date, c.departure_time))
 
-            # Wyznaczamy wspólny klucz autokaru głównego:
-            # Jeśli wyjazd z Warszawy/Wrocławia/Łodzi -> wspólna jest godzina odjazdu z węzła
-            # Jeśli powrót z Podkarpacia -> wspólna jest godzina przyjazdu do węzła docelowego
             is_from_hub = (c.direction == "THERE")
             bus_anchor_time = c.departure_time if is_from_hub else c.arrival_time
             cluster_key = (
@@ -257,8 +266,8 @@ class ArgusSentinel:
 
     def format_grouped_alerts(self, raw_events: List[dict]) -> List[str]:
         """
-        Łączy zdarzenia dotyczące tego samego autobusu (np. Wrocław -> Sanok i Wrocław -> Krosno)
-        w pojedynczą wiadomość na Discorda z listą przesiadek.
+        Kompaktowe powiadomienia grupujące przesiadki (Niebylec/Rzeszów)
+        w maksymalnie 2 zwięzłe linijki na jeden główny autobus.
         """
         if not raw_events:
             return []
@@ -270,48 +279,41 @@ class ArgusSentinel:
 
         messages = []
         for (ev_type, cluster_key, price), items in grouped.items():
-            # Sortujemy miasta podkarpackie alfabetycznie (Krosno, Przemyśl, Sanok)
             items.sort(key=lambda x: x["sub_city"])
             first = items[0]
             is_from_hub = first["is_from_hub"]
             hub_name = first["hub_name"]
-            date_str = first["date"]
+            date_label = self.format_date_with_weekday(first["date"])
 
-            # Nagłówek zdarzenia
+            # 1. Linia pierwsza: Typ zdarzenia + Cena + Data (Dzień tygodnia)
             if ev_type in ("PRICE_DROP", "SUPER_PROMO"):
                 old_p = first["old_price"]
                 diff = old_p - price
-                badge = "🔥 **SUPER PROMO!**" if ev_type == "SUPER_PROMO" else "🟢 **OBNIŻKA CENY!**"
-                header = f"{badge} (-{diff:.2f} zł) | 📅 `{date_str}`"
+                icon = "🔥" if ev_type == "SUPER_PROMO" else "🟢"
+                line1 = f"{icon} **-{diff:.2f} zł** (~~{old_p:.2f}~~ ➔ **{price:.2f} zł**) | 📅 `{date_label}`"
             elif ev_type == "SUPER_PROMO_NEW":
-                header = f"🔥 **NOWY KURS W SUPER CENIE!** | 📅 `{date_str}`"
+                line1 = f"🔥 **SUPER PROMO: {price:.2f} zł** | 📅 `{date_label}`"
             elif ev_type == "WEEKEND_LOW_SEATS":
-                header = f"⚠️ **KOŃCÓWKA MIEJSC NA WEEKEND!** | 📅 `{date_str}`"
+                line1 = f"⚠️ **KOŃCÓWKA MIEJSC** (**{price:.2f} zł**) | 📅 `{date_label}`"
             elif ev_type == "TICKET_RETURN":
-                header = f"🎟️ **ZWROT BILETÓW!** | 📅 `{date_str}`"
+                line1 = f"🎟️ **ZWROT BILETÓW** (**{price:.2f} zł**) | 📅 `{date_label}`"
             else:
-                header = f"ℹ️ **ZMIANA NA TRASIE** | 📅 `{date_str}`"
+                line1 = f"ℹ️ **ZMIANA: {price:.2f} zł** | 📅 `{date_label}`"
 
-            # Opis głównego odcinka + rozbicie przesiadek
-            lines = [header]
+            # 2. Linia druga: Główny węzeł + lista przesiadek w jednej linii
+            sub_parts = []
+            for it in items:
+                time_str = it["arr"] if is_from_hub else it["dep"]
+                seats_str = f" [{it['seats']} msc.]" if it["seats"] >= 0 else ""
+                sub_parts.append(f"**{it['sub_city']}** (`{time_str}`{seats_str})")
+
+            joined_subs = ", ".join(sub_parts)
             if is_from_hub:
-                lines.append(f"🚌 Wyjazd: **{hub_name}** o **`{first['dep']}`** (przesiadki Rzeszów / Niebylec):")
-                for it in items:
-                    seats_txt = f" | miejsca: `{it['seats']} szt.`" if it["seats"] >= 0 else ""
-                    lines.append(f"  • ➔ **{it['sub_city']}** (przyj. `{it['arr']}`){seats_txt}")
+                line2 = f"🚌 **{hub_name}** (`{first['dep']}`) ➔ {joined_subs}"
             else:
-                lines.append(f"🚌 Kierunek: **{hub_name}** (przyj. **`{first['arr']}`**, zbiórka Rzeszów / Niebylec):")
-                for it in items:
-                    seats_txt = f" | miejsca: `{it['seats']} szt.`" if it["seats"] >= 0 else ""
-                    lines.append(f"  • z **{it['sub_city']}** (odj. `{it['dep']}`){seats_txt}")
+                line2 = f"🚌 {joined_subs} ➔ **{hub_name}** (`{first['arr']}`)"
 
-            # Podsumowanie ceny
-            if first["old_price"] and first["old_price"] > price:
-                lines.append(f"💰 Cena: ~~{first['old_price']:.2f} zł~~ ➔ **{price:.2f} zł**")
-            else:
-                lines.append(f"💰 Aktualna cena: **{price:.2f} zł**")
-
-            messages.append("\n".join(lines))
+            messages.append(f"{line1}\n{line2}")
 
         return messages
 
@@ -319,7 +321,7 @@ class ArgusSentinel:
         if not DISCORD_WEBHOOK_URL or not messages:
             return
 
-        for chunk in [messages[i:i + 4] for i in range(0, len(messages), 4)]:
+        for chunk in [messages[i:i + 6] for i in range(0, len(messages), 6)]:
             body = "\n\n".join(chunk)
             try:
                 r = requests.post(
