@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import glob
 import json
 import os
+import sys
 import time
 from typing import Dict, List, Tuple
 import requests
@@ -16,7 +17,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 4
+PARALLEL_WORKERS = 6
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -477,5 +478,6 @@ class ArgusSentinel:
 if __name__ == "__main__":
     sentinel = ArgusSentinel()
     sentinel.run()
-
-Analizuję
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
