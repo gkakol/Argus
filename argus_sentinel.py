@@ -25,7 +25,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 4
+PARALLEL_WORKERS = 2
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -52,7 +52,7 @@ def get_pl_now() -> datetime:
     return datetime.now(PL_TZ)
 
 
-# Posortowane relacje: Warszawa -> Wrocław -> Łódź Fabryczna WPA (18 kierunków w CSV)
+# Posortowane relacje: Warszawa -> Wrocław -> Łódź (18 kierunków w CSV)
 TARGET_ROUTES = [
     # 1. Warszawa
     ("warszawa", "sanok"),
@@ -62,13 +62,13 @@ TARGET_ROUTES = [
     ("wroclaw", "sanok"),
     ("wroclaw", "krosno"),
     ("wroclaw", "przemysl"),
-    # 3. Łódź Fabryczna WPA
-    ("lodz_fabryczna", "sanok"),
-    ("lodz_fabryczna", "krosno"),
-    ("lodz_fabryczna", "przemysl"),
+    # 3. Łódź
+    ("lodz", "sanok"),
+    ("lodz", "krosno"),
+    ("lodz", "przemysl"),
 ]
 
-HUB_CITIES = {"warszawa", "wroclaw", "lodz_fabryczna"}
+HUB_CITIES = {"warszawa", "wroclaw", "lodz"}
 
 
 class ArgusSentinel:
@@ -374,7 +374,7 @@ class ArgusSentinel:
         collected_return: List[Departure] = []
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.03)
+            time.sleep(0.25)
             if self.mode == "lite":
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
                     origin, dest, d, prev_snapshot=combined_prev
@@ -433,7 +433,7 @@ class ArgusSentinel:
         step_log = 5 if is_anchor else 15
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.03)
+            time.sleep(0.25)
             t_courses, r_courses = self.core.fetch_roundtrip_day(
                 origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
             )
