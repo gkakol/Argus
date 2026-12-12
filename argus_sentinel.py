@@ -1,7 +1,8 @@
-import os
-import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
+import os
+import time
 from typing import Dict, List, Tuple
 import requests
 
@@ -22,7 +23,7 @@ DATA_DIR = "data"
 HORIZON_FILE = os.path.join(DATA_DIR, "horizon_boundary.txt")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
-# Posortowane relacje: Warszawa -> Wrocław -> Łódź
+# Posortowane relacje: Warszawa -> Wrocław -> Łódź (18 kierunków w CSV)
 TARGET_ROUTES = [
     # 1. Warszawa
     ("warszawa", "sanok"),
@@ -38,6 +39,8 @@ TARGET_ROUTES = [
     ("lodz", "przemysl"),
 ]
 
+HUB_CITIES = {"warszawa", "wroclaw", "lodz"}
+
 
 class ArgusSentinel:
     def __init__(self, mode: str = SCAN_MODE):
@@ -47,6 +50,10 @@ class ArgusSentinel:
         else:
             self.core = ArgusCore(max_capacity=MAX_CAPACITY, data_dir=DATA_DIR)
         os.makedirs(DATA_DIR, exist_ok=True)
+
+    # =====================================================================
+    #                  1. RADAR HORYZONTU SPRZEDAŻY
+    # =====================================================================
 
     def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int]:
         today = date.today()
@@ -146,7 +153,7 @@ class ArgusSentinel:
                     f"📅 Sprzedaż wydłużona do: **{new_furthest}** (wcześniej: `{prev}`, **+{diff_days} dni**)\n"
                     f"🔗 Sprawdź bilety na: https://neobus.pl/"
                 )
-                self.send_discord_alerts([msg])
+                self.send_discord_messages([msg])
                 with open(HORIZON_FILE, "w", encoding="utf-8") as f:
                     f.write(new_furthest)
             elif d_new > d_prev:
@@ -155,88 +162,190 @@ class ArgusSentinel:
         except Exception as e:
             print(f"[WARN] Błąd sprawdzania horyzontu: {e}")
 
-    def compute_deltas_and_alerts(
+    # =====================================================================
+    #        2. ANALIZA ZMIAN (ZDARZENIA STRUKTURALNE DO GRUPOWANIA)
+    # =====================================================================
+
+    def collect_raw_events(
         self,
         current_courses: List[Departure],
         prev_dict: Dict[Tuple[str, str], dict],
-    ) -> List[str]:
-        alerts = []
+        hub_slug: str,
+        podkarpacie_slug: str,
+    ) -> List[dict]:
+        """
+        Zamiast gotowych tekstów zwraca ustrukturyzowane zdarzenia,
+        co pozwala połączyć wspólne przesiadki (Niebylec/Rzeszów) w jeden alert.
+        """
+        events = []
 
         for c in current_courses:
             prev = prev_dict.get((c.date, c.departure_time))
-            seats_label = f"`{c.free_seats} szt.`" if c.free_seats >= 0 else "`B/D (Lite)`"
+
+            # Wyznaczamy wspólny klucz autokaru głównego:
+            # Jeśli wyjazd z Warszawy/Wrocławia/Łodzi -> wspólna jest godzina odjazdu z węzła
+            # Jeśli powrót z Podkarpacia -> wspólna jest godzina przyjazdu do węzła docelowego
+            is_from_hub = (c.direction == "THERE")
+            bus_anchor_time = c.departure_time if is_from_hub else c.arrival_time
+            cluster_key = (
+                hub_slug.upper(),
+                "FROM_HUB" if is_from_hub else "TO_HUB",
+                c.date,
+                bus_anchor_time,
+            )
+
+            base_info = {
+                "cluster_key": cluster_key,
+                "hub_name": c.origin if is_from_hub else c.destination,
+                "sub_city": podkarpacie_slug.capitalize(),
+                "sub_stop": c.destination if is_from_hub else c.origin,
+                "is_from_hub": is_from_hub,
+                "date": c.date,
+                "dep": c.departure_time,
+                "arr": c.arrival_time,
+                "price": c.price,
+                "seats": c.free_seats,
+            }
 
             if not prev:
                 if c.price <= SUPER_PROMO_PRICE:
-                    alerts.append(
-                        f"🔥 **NOWY KURS W SUPER CENIE!**\n"
-                        f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                        f"📅 Data: `{c.date}` | ⏰ `{c.departure_time} -> {c.arrival_time}`\n"
-                        f"💰 Cena: **{c.price:.2f} zł** | Miejsca: {seats_label}"
-                    )
+                    events.append({
+                        **base_info,
+                        "event_type": "SUPER_PROMO_NEW",
+                        "old_price": None,
+                        "old_seats": None,
+                    })
                 continue
 
             prev_price = prev.get("price", 0.0)
             prev_seats = prev.get("seats", -1)
 
+            # 1. Obniżka ceny (lub wejście w Super Promo)
             if prev_price > 0 and c.price < prev_price:
-                diff = prev_price - c.price
-                alerts.append(
-                    f"🟢 **OBNIŻKA CENY!** (-{diff:.2f} zł)\n"
-                    f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                    f"📅 `{c.date}` | ⏰ `{c.departure_time}`\n"
-                    f"📉 Stara cena: ~~{prev_price:.2f} zł~~ ➔ Nowa: **{c.price:.2f} zł**\n"
-                    f"💺 Wolne miejsca: {seats_label}"
-                )
+                ev_type = "SUPER_PROMO" if c.price <= SUPER_PROMO_PRICE else "PRICE_DROP"
+                events.append({
+                    **base_info,
+                    "event_type": ev_type,
+                    "old_price": prev_price,
+                    "old_seats": prev_seats,
+                })
 
-            if c.price <= SUPER_PROMO_PRICE < prev_price:
-                alerts.append(
-                    f"🔥 **SUPER PROMO!** {c.origin} ➔ {c.destination} | `{c.date}` {c.departure_time} ➔ **{c.price:.2f} zł**!"
-                )
-
+            # 2. Końcówka na weekend (piątek / niedziela)
             if c.free_seats >= 0 and prev_seats >= 0:
                 try:
                     weekday = datetime.strptime(c.date, "%d.%m.%Y").weekday()
                     if weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
-                        alerts.append(
-                            f"⚠️ **KOŃCÓWKA NA WEEKEND!**\n"
-                            f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                            f"📅 `{c.date}` ({c.departure_time}) ➔ Zostało tylko **{c.free_seats} miejsc**!"
-                        )
+                        events.append({
+                            **base_info,
+                            "event_type": "WEEKEND_LOW_SEATS",
+                            "old_price": prev_price,
+                            "old_seats": prev_seats,
+                        })
                 except Exception:
                     pass
 
+                # 3. Zwrot biletów
                 if 0 < prev_seats <= 3 and c.free_seats > prev_seats:
-                    diff_s = c.free_seats - prev_seats
-                    alerts.append(
-                        f"🎟️ **ZWROT BILETÓW!**\n"
-                        f"🚌 **{c.origin} ➔ {c.destination}**\n"
-                        f"📅 `{c.date}` {c.departure_time} ➔ Ktoś zwrócił **+{diff_s} szt.** (dostępne: `{c.free_seats}`)"
-                    )
+                    events.append({
+                        **base_info,
+                        "event_type": "TICKET_RETURN",
+                        "old_price": prev_price,
+                        "old_seats": prev_seats,
+                    })
 
-        return alerts
+        return events
 
-    def send_discord_alerts(self, alerts: List[str]):
-        if not DISCORD_WEBHOOK_URL or not alerts:
+    def format_grouped_alerts(self, raw_events: List[dict]) -> List[str]:
+        """
+        Łączy zdarzenia dotyczące tego samego autobusu (np. Wrocław -> Sanok i Wrocław -> Krosno)
+        w pojedynczą wiadomość na Discorda z listą przesiadek.
+        """
+        if not raw_events:
+            return []
+
+        grouped = defaultdict(list)
+        for ev in raw_events:
+            group_id = (ev["event_type"], ev["cluster_key"], round(ev["price"], 2))
+            grouped[group_id].append(ev)
+
+        messages = []
+        for (ev_type, cluster_key, price), items in grouped.items():
+            # Sortujemy miasta podkarpackie alfabetycznie (Krosno, Przemyśl, Sanok)
+            items.sort(key=lambda x: x["sub_city"])
+            first = items[0]
+            is_from_hub = first["is_from_hub"]
+            hub_name = first["hub_name"]
+            date_str = first["date"]
+
+            # Nagłówek zdarzenia
+            if ev_type in ("PRICE_DROP", "SUPER_PROMO"):
+                old_p = first["old_price"]
+                diff = old_p - price
+                badge = "🔥 **SUPER PROMO!**" if ev_type == "SUPER_PROMO" else "🟢 **OBNIŻKA CENY!**"
+                header = f"{badge} (-{diff:.2f} zł) | 📅 `{date_str}`"
+            elif ev_type == "SUPER_PROMO_NEW":
+                header = f"🔥 **NOWY KURS W SUPER CENIE!** | 📅 `{date_str}`"
+            elif ev_type == "WEEKEND_LOW_SEATS":
+                header = f"⚠️ **KOŃCÓWKA MIEJSC NA WEEKEND!** | 📅 `{date_str}`"
+            elif ev_type == "TICKET_RETURN":
+                header = f"🎟️ **ZWROT BILETÓW!** | 📅 `{date_str}`"
+            else:
+                header = f"ℹ️ **ZMIANA NA TRASIE** | 📅 `{date_str}`"
+
+            # Opis głównego odcinka + rozbicie przesiadek
+            lines = [header]
+            if is_from_hub:
+                lines.append(f"🚌 Wyjazd: **{hub_name}** o **`{first['dep']}`** (przesiadki Rzeszów / Niebylec):")
+                for it in items:
+                    seats_txt = f" | miejsca: `{it['seats']} szt.`" if it["seats"] >= 0 else ""
+                    lines.append(f"  • ➔ **{it['sub_city']}** (przyj. `{it['arr']}`){seats_txt}")
+            else:
+                lines.append(f"🚌 Kierunek: **{hub_name}** (przyj. **`{first['arr']}`**, zbiórka Rzeszów / Niebylec):")
+                for it in items:
+                    seats_txt = f" | miejsca: `{it['seats']} szt.`" if it["seats"] >= 0 else ""
+                    lines.append(f"  • z **{it['sub_city']}** (odj. `{it['dep']}`){seats_txt}")
+
+            # Podsumowanie ceny
+            if first["old_price"] and first["old_price"] > price:
+                lines.append(f"💰 Cena: ~~{first['old_price']:.2f} zł~~ ➔ **{price:.2f} zł**")
+            else:
+                lines.append(f"💰 Aktualna cena: **{price:.2f} zł**")
+
+            messages.append("\n".join(lines))
+
+        return messages
+
+    def send_discord_messages(self, messages: List[str]):
+        if not DISCORD_WEBHOOK_URL or not messages:
             return
 
-        for chunk in [alerts[i:i + 4] for i in range(0, len(alerts), 4)]:
+        for chunk in [messages[i:i + 4] for i in range(0, len(messages), 4)]:
             body = "\n\n".join(chunk)
             try:
-                requests.post(
+                r = requests.post(
                     DISCORD_WEBHOOK_URL,
                     json={"username": "Argus Radar", "content": body},
                     timeout=8,
                 )
+                if r.status_code not in (200, 204):
+                    print(f"  ⚠️ [DISCORD] Kod odpowiedzi {r.status_code}: {r.text}")
             except Exception as e:
-                print(f"[WARN] Błąd wysyłki na Discorda: {e}")
+                print(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
+
+    # =====================================================================
+    #                     3. ORKIESTRACJA SKANOWANIA
+    # =====================================================================
 
     def scan_route_pair(
         self,
         origin: str,
         dest: str,
         dates: List[str],
-    ) -> List[str]:
+    ) -> List[dict]:
+        """
+        Pobiera dane dla pary (np. warszawa <-> sanok), zapisuje do osobnych plików CSV
+        i zwraca surowe zdarzenia do dalszego zgrupowania.
+        """
         csv_there = self.core.get_csv_filename(origin, dest)
         csv_return = self.core.get_csv_filename(dest, origin)
 
@@ -259,20 +368,21 @@ class ArgusSentinel:
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
 
-        alerts_there = self.compute_deltas_and_alerts(collected_there, snap_there)
-        alerts_return = self.compute_deltas_and_alerts(collected_return, snap_return)
+        events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
+        events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
 
+        # Zapis do osobnych, dedykowanych plików CSV
         self.core.save_and_rotate_csv(csv_there, collected_there)
         self.core.save_and_rotate_csv(csv_return, collected_return)
 
-        return alerts_there + alerts_return
+        return events_there + events_return
 
     def run(self):
         start_time = time.time()
         now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         print("=" * 65)
-        print(f"👁️ ARGUS SENTINEL: AUTONOMICZNY RADAR MULTI-TRASA [TRYB: {self.mode.upper()}]")
+        print(f"👁️ ARGUS SENTINEL: RADAR Z GRUPOWANIEM PRZESIADEK [TRYB: {self.mode.upper()}]")
         print(f"🕒 Czas rozpoczęcia: {now_ts}")
         print("=" * 65)
 
@@ -294,9 +404,9 @@ class ArgusSentinel:
             for i in range(total_days)
         ]
 
-        print(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji wielowątkowo ({PARALLEL_WORKERS} workers)...")
+        print(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji (18 plików CSV)...")
 
-        all_alerts = []
+        all_raw_events = []
         with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
             futures = {
                 executor.submit(self.scan_route_pair, orig, dst, dates_to_scan): (orig, dst)
@@ -306,16 +416,22 @@ class ArgusSentinel:
             for fut in as_completed(futures):
                 orig, dst = futures[fut]
                 try:
-                    route_alerts = fut.result()
-                    all_alerts.extend(route_alerts)
-                    print(f"  ✅ Zakończono: {orig.upper()} <-> {dst.upper()} (Alerty: {len(route_alerts)})")
+                    route_events = fut.result()
+                    all_raw_events.extend(route_events)
+                    print(f"  ✅ Zakończono: {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                 except Exception as e:
                     print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
-        print(f"\n📢 [3/3] Podsumowanie alertów: {len(all_alerts)} zdarzeń.")
-        if all_alerts:
-            self.send_discord_alerts(all_alerts)
-            print("  🚀 Alerty zostały pomyślnie wysłane na Discorda!")
+        # Grupowanie wspólnych autokarów po węzłach przesiadkowych
+        grouped_messages = self.format_grouped_alerts(all_raw_events)
+
+        print(
+            f"\n📢 [3/3] Podsumowanie: {len(all_raw_events)} zmian cząstkowych "
+            f"skonsolidowano do {len(grouped_messages)} powiadomień Discord."
+        )
+        if grouped_messages:
+            self.send_discord_messages(grouped_messages)
+            print("  🚀 Skonsolidowane alerty zostały wysłane na Discorda!")
         else:
             print("  ℹ️ Brak nowych zdarzeń alertowych w tym cyklu.")
 
