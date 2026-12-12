@@ -17,7 +17,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 6
+PARALLEL_WORKERS = 4
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -374,6 +374,62 @@ class ArgusSentinel:
 
         return events_there + events_return
 
+    def scan_route_pair_with_cache(
+        self,
+        origin: str,
+        dest: str,
+        dates: List[str],
+        shared_seats_map: Dict[Tuple[str, str, str, str], int],
+        is_anchor: bool,
+    ) -> List[dict]:
+        """
+        Dla relacji bazowych (Sanok) bada dokładną liczbę miejsc i zapisuje w shared_seats_map.
+        Dla odnóg (Krosno, Przemyśl) pobiera tylko ceny (1 zapytanie/dzień) i przepisuje miejsca
+        z głównego autokaru tej samej fali przesiadkowej (Niebylec / Rzeszów).
+        """
+        csv_there = self.core.get_csv_filename(origin, dest)
+        csv_return = self.core.get_csv_filename(dest, origin)
+
+        snap_there = self.core.load_previous_snapshot(csv_there)
+        snap_return = self.core.load_previous_snapshot(csv_return)
+        combined_prev = {**snap_there, **snap_return}
+
+        collected_there: List[Departure] = []
+        collected_return: List[Departure] = []
+
+        for d in dates:
+            time.sleep(0.03)
+            t_courses, r_courses = self.core.fetch_roundtrip_day(
+                origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
+            )
+
+            for c in t_courses:
+                key = (origin.upper(), "FROM_HUB", c.date, c.departure_time)
+                if is_anchor and c.free_seats >= 0:
+                    shared_seats_map[key] = c.free_seats
+                elif not is_anchor and key in shared_seats_map:
+                    c.free_seats = shared_seats_map[key]
+                    c.is_sold_out = (c.free_seats == 0)
+
+            for c in r_courses:
+                key = (origin.upper(), "TO_HUB", c.date, c.arrival_time)
+                if is_anchor and c.free_seats >= 0:
+                    shared_seats_map[key] = c.free_seats
+                elif not is_anchor and key in shared_seats_map:
+                    c.free_seats = shared_seats_map[key]
+                    c.is_sold_out = (c.free_seats == 0)
+
+            collected_there.extend(t_courses)
+            collected_return.extend(r_courses)
+
+        events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
+        events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
+
+        self.core.save_and_rotate_csv(csv_there, collected_there)
+        self.core.save_and_rotate_csv(csv_return, collected_return)
+
+        return events_there + events_return
+
     def write_manifest(self, furthest_date: str, total_days: int):
         """Generuje data/manifest.json z czasem polskim (Europe/Warsaw) oraz osobnymi znacznikami FULL i LITE."""
         prev_manifest = {}
@@ -438,21 +494,56 @@ class ArgusSentinel:
 
         print(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji (18 plików CSV)...")
 
-        all_raw_events = []
-        with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
-            futures = {
-                executor.submit(self.scan_route_pair, orig, dst, dates_to_scan): (orig, dst)
-                for orig, dst in TARGET_ROUTES
-            }
+        # W trybie FULL najpierw skanujemy główne relacje bazowe (Sanok),
+        # aby odziedziczyć wolne miejsca dla wspólnych przesiadek (Krosno / Przemyśl) i skrócić czas skanu o ~65%.
+        anchor_routes = [r for r in TARGET_ROUTES if r[1] == "sanok"]
+        branch_routes = [r for r in TARGET_ROUTES if r[1] != "sanok"]
+        shared_seats_map: Dict[Tuple[str, str, str, str], int] = {}
 
-            for fut in as_completed(futures):
-                orig, dst = futures[fut]
-                try:
-                    route_events = fut.result()
-                    all_raw_events.extend(route_events)
-                    print(f"  ✅ Zakończono: {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
-                except Exception as e:
-                    print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+        all_raw_events = []
+
+        if self.mode == "full":
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
+                futures = {
+                    executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, True): (orig, dst)
+                    for orig, dst in anchor_routes
+                }
+                for fut in as_completed(futures):
+                    orig, dst = futures[fut]
+                    try:
+                        route_events = fut.result()
+                        all_raw_events.extend(route_events)
+                        print(f"  ✅ [BAZA] Zakończono: {orig.upper()} <-> {dst.upper()} (Zmiany: {len(route_events)})")
+                    except Exception as e:
+                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
+                futures = {
+                    executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, False): (orig, dst)
+                    for orig, dst in branch_routes
+                }
+                for fut in as_completed(futures):
+                    orig, dst = futures[fut]
+                    try:
+                        route_events = fut.result()
+                        all_raw_events.extend(route_events)
+                        print(f"  ✅ [ODNOGA] Zakończono: {orig.upper()} <-> {dst.upper()} (Zmiany: {len(route_events)})")
+                    except Exception as e:
+                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+        else:
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
+                futures = {
+                    executor.submit(self.scan_route_pair, orig, dst, dates_to_scan): (orig, dst)
+                    for orig, dst in TARGET_ROUTES
+                }
+                for fut in as_completed(futures):
+                    orig, dst = futures[fut]
+                    try:
+                        route_events = fut.result()
+                        all_raw_events.extend(route_events)
+                        print(f"  ✅ Zakończono: {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                    except Exception as e:
+                        print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
         # Aktualizacja manifestu dla strony webowej
         self.write_manifest(furthest_date, total_days)
