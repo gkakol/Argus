@@ -100,13 +100,15 @@
     .cycle-badge {
       background: rgba(0, 0, 0, 0.35);
       border: 1px solid rgba(255, 255, 255, 0.18);
-      padding: 6px 14px;
+      padding: 8px 14px;
       border-radius: 10px;
       text-align: right;
       font-size: 0.78rem;
+      line-height: 1.35;
     }
-    .cycle-badge .label { opacity: 0.75; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.6px; }
-    .cycle-badge .val { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .cycle-badge .label { opacity: 0.8; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.6px; }
+    .cycle-badge .val { font-weight: 700; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 0.84rem; }
+    .cycle-badge .sub-cycles { font-size: 0.72rem; opacity: 0.88; margin-top: 3px; border-top: 1px solid rgba(255,255,255,0.14); padding-top: 3px; }
     .dot-live { width: 8px; height: 8px; border-radius: 50%; background: #34d399; display: inline-block; box-shadow: 0 0 8px #34d399; }
 
     /* NAVIGATION TABS */
@@ -408,8 +410,9 @@
       <button class="pill-btn" id="btnWatchlist" onclick="toggleWatchlistOnly()">🎯 Obserwowane (<span id="watchCount">0</span>)</button>
       <button class="pill-btn" id="btnTheme" onclick="toggleTheme()">☀️ Tryb jasny</button>
       <div class="cycle-badge">
-        <div class="label">Ostatni cykl radaru</div>
+        <div class="label">Ostatni cykl radaru (czas PL)</div>
         <div class="val"><span class="dot-live"></span><span id="lastUpdated">Ładowanie...</span></div>
+        <div class="sub-cycles" id="subCyclesInfo">FULL: — &bull; LITE: —</div>
       </div>
     </div>
   </header>
@@ -650,11 +653,16 @@
     const archiveFiles = (manifest && manifest.archive_files) ? manifest.archive_files : [];
 
     if (manifest) {
-      document.getElementById("lastUpdated").textContent = `${manifest.updated_at} (${manifest.scan_mode.toUpperCase()})`;
+      const modeName = (manifest.last_mode || manifest.scan_mode || "LITE").toUpperCase();
+      document.getElementById("lastUpdated").textContent = `Ostatnio: ${modeName} (${manifest.updated_at})`;
+      const fullTxt = manifest.last_full_at || "brak";
+      const liteTxt = manifest.last_lite_at || "brak";
+      document.getElementById("subCyclesInfo").innerHTML = `FULL (miejsca): <b>${fullTxt}</b> &bull; LITE (ceny): <b>${liteTxt}</b>`;
       document.getElementById("kpiHorizon").textContent = `Horyzont: ${manifest.horizon_date} (${manifest.total_days} dni)`;
       maxCapacity = manifest.max_capacity || 70;
     } else {
-      document.getElementById("lastUpdated").textContent = "Dane z repozytorium";
+      document.getElementById("lastUpdated").textContent = "Oczekiwanie na manifest.json";
+      document.getElementById("subCyclesInfo").textContent = "Uruchom workflow, aby zapisać czasy cykli";
     }
 
     const todayISO = new Date().toISOString().slice(0, 10);
