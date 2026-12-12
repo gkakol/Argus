@@ -102,7 +102,7 @@ class Departure:
     origin: str
     destination: str
     price: float
-    free_seats: int = -1  # -1 oznacza brak pomiaru miejsc (tryb Lite)
+    free_seats: int = -1  # Przepisane z ostatniego CSV lub -1 jeśli brak historii
     direction: str = "THERE"
     is_sold_out: bool = False
 
@@ -113,7 +113,7 @@ class Departure:
 class ArgusCoreLite:
     """
     Szybki silnik cenowy (1 zapytanie HTTP = pełny dzień TAM + POWRÓT).
-    Pomija binary search wolnych foteli dla maksymalnej prędkości działania.
+    Pomija binary search wolnych foteli, przepisując ostatnią znaną liczbę miejsc z CSV.
     """
 
     def __init__(self, data_dir: str = "data"):
@@ -271,7 +271,7 @@ class ArgusCoreLite:
         return there, ret
 
     # =====================================================================
-    #               WARSTWA BAZY DANYCH (CSV - TYLKO CENY)
+    #               WARSTWA BAZY DANYCH (CSV - CENY + DZIEDZICZENIE MIEJSC)
     # =====================================================================
 
     def get_csv_filename(self, origin: str, destination: str) -> str:
@@ -288,7 +288,7 @@ class ArgusCoreLite:
                 for row in csv.DictReader(f):
                     d = row.get("Data kursu")
                     h = row.get("Godzina odjazdu") or row.get("Godzina")
-                    s = row.get("Wolne miejsca", "")
+                    s = str(row.get("Wolne miejsca", "")).strip()
                     p = row.get("Cena (PLN)")
                     if d and h:
                         prev_map[(d, h)] = {
@@ -300,6 +300,10 @@ class ArgusCoreLite:
         return prev_map
 
     def save_and_rotate_csv(self, csv_file: str, courses: List[Departure]):
+        """
+        Zapisuje zmiany cen do CSV z deduplikacją.
+        Liczba wolnych miejsc jest przepisywana z ostatniego pomiaru dla tego kursu.
+        """
         if not courses:
             return
 
@@ -326,8 +330,13 @@ class ArgusCoreLite:
         for c in courses:
             prev = last_state.get((c.date, c.departure_time))
             is_changed = True
+            inherited_seats = "B/D" if c.free_seats < 0 else str(c.free_seats)
+
             if prev:
                 prev_price = float(prev.get("Cena (PLN)", 0))
+                prev_seats_raw = str(prev.get("Wolne miejsca", "B/D")).strip()
+                if prev_seats_raw and prev_seats_raw != "B/D":
+                    inherited_seats = prev_seats_raw
                 if abs(c.price - prev_price) < 0.01:
                     is_changed = False
 
@@ -338,7 +347,7 @@ class ArgusCoreLite:
                     "Godzina odjazdu": c.departure_time,
                     "Godzina przyjazdu": c.arrival_time,
                     "Cena (PLN)": f"{c.price:.2f}",
-                    "Wolne miejsca": "B/D" if c.free_seats < 0 else str(c.free_seats),
+                    "Wolne miejsca": inherited_seats,
                 })
 
         combined = existing_rows + new_rows
@@ -375,10 +384,18 @@ class ArgusCoreLite:
         origin: str,
         destination: str,
         target_date: Union[str, date, datetime],
+        prev_snapshot: Optional[Dict[Tuple[str, str], dict]] = None,
+        **kwargs,
     ) -> Tuple[List[Departure], List[Departure]]:
         f_stop = self.resolve_stop(origin)
         t_stop = self.resolve_stop(destination)
         date_str = self.normalize_date(target_date)
+
+        # Jeśli nie podano snapshotu z zewnątrz, wczytujemy bezpośrednio z odpowiednich plików CSV
+        if prev_snapshot is None:
+            snap_t = self.load_previous_snapshot(self.get_csv_filename(origin, destination))
+            snap_r = self.load_previous_snapshot(self.get_csv_filename(destination, origin))
+            prev_snapshot = {**snap_t, **snap_r}
 
         logger.info(f"[LITE] Odpytywanie {f_stop['name']} <-> {t_stop['name']} na {date_str}...")
 
@@ -395,6 +412,8 @@ class ArgusCoreLite:
         slug_ret = f"{self._normalize_string(destination)}_{self._normalize_string(origin)}"
 
         for dep, info in (there_base or {}).items():
+            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
+            last_seats = prev["seats"] if (prev and prev.get("seats", -1) >= 0) else -1
             there_courses.append(
                 Departure(
                     route_id=f"{slug_there}_{date_str}_{dep.replace(':', '')}",
@@ -404,12 +423,15 @@ class ArgusCoreLite:
                     origin=f_stop["name"],
                     destination=t_stop["name"],
                     price=info["price"],
-                    free_seats=-1,
+                    free_seats=last_seats,
                     direction="THERE",
+                    is_sold_out=(last_seats == 0),
                 )
             )
 
         for dep, info in (return_base or {}).items():
+            prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
+            last_seats = prev["seats"] if (prev and prev.get("seats", -1) >= 0) else -1
             return_courses.append(
                 Departure(
                     route_id=f"{slug_ret}_{date_str}_{dep.replace(':', '')}",
@@ -419,8 +441,9 @@ class ArgusCoreLite:
                     origin=t_stop["name"],
                     destination=f_stop["name"],
                     price=info["price"],
-                    free_seats=-1,
+                    free_seats=last_seats,
                     direction="RETURN",
+                    is_sold_out=(last_seats == 0),
                 )
             )
 
