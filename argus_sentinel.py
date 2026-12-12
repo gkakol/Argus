@@ -1,6 +1,8 @@
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
+import glob
+import json
 import os
 import time
 from typing import Dict, List, Tuple
@@ -21,6 +23,7 @@ TARGET_PROMO_PRICE = 50.00
 SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
 HORIZON_FILE = os.path.join(DATA_DIR, "horizon_boundary.txt")
+MANIFEST_FILE = os.path.join(DATA_DIR, "manifest.json")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
 DAYS_PL = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]
@@ -185,10 +188,6 @@ class ArgusSentinel:
         hub_slug: str,
         podkarpacie_slug: str,
     ) -> List[dict]:
-        """
-        Zwraca ustrukturyzowane zdarzenia, aby połączyć wspólne przesiadki
-        (Niebylec / Rzeszów) w pojedyncze powiadomienie na Discordzie.
-        """
         events = []
 
         for c in current_courses:
@@ -229,7 +228,6 @@ class ArgusSentinel:
             prev_price = prev.get("price", 0.0)
             prev_seats = prev.get("seats", -1)
 
-            # 1. Obniżka ceny (lub wejście w Super Promo)
             if prev_price > 0 and c.price < prev_price:
                 ev_type = "SUPER_PROMO" if c.price <= SUPER_PROMO_PRICE else "PRICE_DROP"
                 events.append({
@@ -239,7 +237,6 @@ class ArgusSentinel:
                     "old_seats": prev_seats,
                 })
 
-            # 2. Końcówka na weekend (piątek / niedziela)
             if c.free_seats >= 0 and prev_seats >= 0:
                 try:
                     weekday = datetime.strptime(c.date, "%d.%m.%Y").weekday()
@@ -253,7 +250,6 @@ class ArgusSentinel:
                 except Exception:
                     pass
 
-                # 3. Zwrot biletów
                 if 0 < prev_seats <= 3 and c.free_seats > prev_seats:
                     events.append({
                         **base_info,
@@ -265,10 +261,6 @@ class ArgusSentinel:
         return events
 
     def format_grouped_alerts(self, raw_events: List[dict]) -> List[str]:
-        """
-        Kompaktowe powiadomienia grupujące przesiadki (Niebylec/Rzeszów)
-        w maksymalnie 2 zwięzłe linijki na jeden główny autobus.
-        """
         if not raw_events:
             return []
 
@@ -285,7 +277,6 @@ class ArgusSentinel:
             hub_name = first["hub_name"]
             date_label = self.format_date_with_weekday(first["date"])
 
-            # 1. Linia pierwsza: Typ zdarzenia + Cena + Data (Dzień tygodnia)
             if ev_type in ("PRICE_DROP", "SUPER_PROMO"):
                 old_p = first["old_price"]
                 diff = old_p - price
@@ -300,7 +291,6 @@ class ArgusSentinel:
             else:
                 line1 = f"ℹ️ **ZMIANA: {price:.2f} zł** | 📅 `{date_label}`"
 
-            # 2. Linia druga: Główny węzeł + lista przesiadek w jednej linii
             sub_parts = []
             for it in items:
                 time_str = it["arr"] if is_from_hub else it["dep"]
@@ -344,10 +334,6 @@ class ArgusSentinel:
         dest: str,
         dates: List[str],
     ) -> List[dict]:
-        """
-        Pobiera dane dla pary (np. warszawa <-> sanok), zapisuje do osobnych plików CSV
-        i zwraca surowe zdarzenia do dalszego zgrupowania.
-        """
         csv_there = self.core.get_csv_filename(origin, dest)
         csv_return = self.core.get_csv_filename(dest, origin)
 
@@ -375,11 +361,30 @@ class ArgusSentinel:
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
 
-        # Zapis do osobnych, dedykowanych plików CSV
         self.core.save_and_rotate_csv(csv_there, collected_there)
         self.core.save_and_rotate_csv(csv_return, collected_return)
 
         return events_there + events_return
+
+    def write_manifest(self, furthest_date: str, total_days: int):
+        """Generuje data/manifest.json dla frontendu webowego (GitHub Pages)."""
+        active_files = sorted([
+            os.path.basename(p) for p in glob.glob(os.path.join(DATA_DIR, "ceny_*.csv"))
+        ])
+        archive_files = sorted([
+            os.path.basename(p) for p in glob.glob(os.path.join(DATA_DIR, "archive", "arch_ceny_*.csv"))
+        ])
+        manifest = {
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "scan_mode": self.mode,
+            "horizon_date": furthest_date,
+            "total_days": total_days,
+            "max_capacity": MAX_CAPACITY,
+            "active_files": active_files,
+            "archive_files": archive_files,
+        }
+        with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
 
     def run(self):
         start_time = time.time()
@@ -426,7 +431,9 @@ class ArgusSentinel:
                 except Exception as e:
                     print(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
-        # Grupowanie wspólnych autokarów po węzłach przesiadkowych
+        # Aktualizacja manifestu dla strony webowej
+        self.write_manifest(furthest_date, total_days)
+
         grouped_messages = self.format_grouped_alerts(all_raw_events)
 
         print(
@@ -448,3 +455,5 @@ class ArgusSentinel:
 if __name__ == "__main__":
     sentinel = ArgusSentinel()
     sentinel.run()
+
+Analizuję
