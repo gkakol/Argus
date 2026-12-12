@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARGUS // Radar Cen & Obłożenia Neobus</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #0b0e14;
+      --bg-card: #131822;
+      --bg-card-hover: #1a2130;
+      --bg-input: #0f141d;
+      --border: #232b3a;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --brand-red: #c81e1e;
+      --brand-red-dark: #991b1b;
+      --brand-red-glow: rgba(220, 38, 38, 0.25);
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --red-alert: #ef4444;
+      --red-alert-bg: rgba(239, 68, 68, 0.14);
+      --purple: #8b5cf6;
+      --purple-bg: rgba(139, 92, 246, 0.16);
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
+    }
+
+    [data-theme="light"] {
+      --bg-main: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f8fafc;
+      --bg-input: #f8fafc;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --shadow: 0 6px 18px -4px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 18px;
+    }
+
+    .container { max-width: 1380px; margin: 0 auto; }
+
+    /* HEADER BANNER */
+    .hero-banner {
+      background: linear-gradient(135deg, #b91c1c 0%, #881337 100%);
+      border-radius: 16px;
+      padding: 20px 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 12px 30px rgba(185, 28, 28, 0.3);
+      margin-bottom: 20px;
+      color: #fff;
+    }
+    .brand-left { display: flex; align-items: center; gap: 18px; }
+    .brand-logo {
+      background: #fff;
+      color: #b91c1c;
+      font-weight: 900;
+      font-size: 1.35rem;
+      letter-spacing: 0.5px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .brand-title h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.4px; }
+    .brand-title p { font-size: 0.88rem; opacity: 0.9; margin-top: 2px; }
+
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill-btn {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s;
+    }
+    .pill-btn:hover { background: rgba(0, 0, 0, 0.45); }
+    .pill-btn.active-star { background: #f59e0b; color: #111827; border-color: #fbbf24; }
+
+    .cycle-badge {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 6px 14px;
+      border-radius: 10px;
+      text-align: right;
+      font-size: 0.78rem;
+    }
+    .cycle-badge .label { opacity: 0.75; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.6px; }
+    .cycle-badge .val { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .dot-live { width: 8px; height: 8px; border-radius: 50%; background: #34d399; display: inline-block; box-shadow: 0 0 8px #34d399; }
+
+    /* NAVIGATION TABS */
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .tab-btn {
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .tab-btn:hover { color: var(--text-main); background: var(--bg-card-hover); }
+    .tab-btn.active {
+      background: var(--brand-red);
+      color: #fff;
+      border-color: var(--brand-red);
+      box-shadow: 0 4px 14px var(--brand-red-glow);
+    }
+
+    /* KPI GRID */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-card .kpi-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+    }
+    .kpi-card .kpi-value {
+      font-size: 1.95rem;
+      font-weight: 800;
+      margin: 4px 0;
+    }
+    .kpi-card .kpi-sub { font-size: 0.8rem; color: var(--text-muted); }
+    .c-green { color: var(--green); }
+    .c-red { color: var(--red-alert); }
+    .c-amber { color: var(--amber); }
+
+    /* FILTERS BAR */
+    .filters-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .chip {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .chip:hover { color: var(--text-main); }
+    .chip.active { background: var(--brand-red); color: #fff; border-color: var(--brand-red); }
+    .chip.purple.active { background: var(--purple); border-color: var(--purple); color: #fff; }
+
+    select, input[type="date"], input[type="text"] {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    /* TABLE */
+    .table-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+      box-shadow: var(--shadow);
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th {
+      padding: 13px 16px;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th:hover { color: var(--text-main); }
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    tr:hover td { background: var(--bg-card-hover); }
+
+    .day-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+    .day-pill.wknd { background: var(--amber-bg); color: var(--amber); border-color: rgba(245, 158, 11, 0.35); }
+
+    .price-promo { color: var(--green); font-weight: 800; }
+    .price-std { font-weight: 700; }
+    .price-range { font-size: 0.78rem; color: var(--text-muted); margin-left: 6px; }
+
+    /* SEAT PROGRESS BAR */
+    .seat-cell { display: flex; align-items: center; gap: 10px; min-width: 140px; }
+    .progress-track {
+      flex: 1;
+      height: 8px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.3s; }
+    .seat-txt { font-size: 0.82rem; font-weight: 600; min-width: 48px; text-align: right; }
+
+    /* STATUS BADGE */
+    .badge {
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .badge-ok { background: var(--green-bg); color: var(--green); }
+    .badge-low { background: var(--amber-bg); color: var(--amber); }
+    .badge-sold { background: var(--red-alert-bg); color: var(--red-alert); }
+    .badge-arch { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
+
+    .star-btn {
+      background: none;
+      border: none;
+      font-size: 1.1rem;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+    .star-btn.starred { color: #f59e0b; }
+
+    .buy-link {
+      text-decoration: none;
+      font-size: 0.8rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      margin-left: 6px;
+    }
+    .buy-link:hover { border-color: var(--brand-red); color: var(--brand-red); }
+
+    /* DEALS CARDS */
+    .deals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .deal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--green);
+      border-radius: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .deal-card:hover { transform: translateY(-2px); background: var(--bg-card-hover); }
+    .deal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .deal-price { font-size: 1.25rem; font-weight: 800; color: var(--green); }
+    .deal-route { font-weight: 700; font-size: 0.95rem; }
+    .deal-meta { font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; }
+
+    /* WAVES BOARD */
+    .waves-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .wave-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .wave-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .wave-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 0.88rem;
+    }
+    .wave-row:last-child { border-bottom: none; }
+
+    /* CHARTS */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
+      gap: 18px;
+    }
+    .chart-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .chart-box h3 { font-size: 0.95rem; margin-bottom: 12px; color: var(--text-muted); }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      max-width: 720px;
+      width: 100%;
+      padding: 22px;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .close-btn { background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
+
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+    .loading-box { text-align: center; padding: 50px; color: var(--text-muted); font-size: 1.05rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- HEADER -->
+  <header class="hero-banner">
+    <div class="brand-left">
+      <div class="brand-logo">NEOBUS</div>
+      <div class="brand-title">
+        <h1>ARGUS // RADAR CEN &amp; OBŁOŻENIA</h1>
+        <p>Korytarze N1/N2 (Warszawa) &bull; N3 (Wrocław) &bull; N4 (Łódź) | Węzły: Niebylec &amp; Rzeszów</p>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <button class="pill-btn" id="btnWatchlist" onclick="toggleWatchlistOnly()">🎯 Obserwowane (<span id="watchCount">0</span>)</button>
+      <button class="pill-btn" id="btnTheme" onclick="toggleTheme()">☀️ Tryb jasny</button>
+      <div class="cycle-badge">
+        <div class="label">Ostatni cykl radaru</div>
+        <div class="val"><span class="dot-live"></span><span id="lastUpdated">Ładowanie...</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- TABS -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('overview', this)">🔥 Centrum Okazji &amp; Przegląd</button>
+    <button class="tab-btn" onclick="switchTab('table', this)">📋 Tabela Kursów &amp; Archiwum</button>
+    <button class="tab-btn" onclick="switchTab('waves', this)">🚏 Tablica Fal Przesiadkowych (Niebylec)</button>
+    <button class="tab-btn" onclick="switchTab('analytics', this)">📊 Analityka &amp; Wykresy</button>
+  </nav>
+
+  <!-- KPI CARDS -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Monitorowane kursy</div>
+      <div class="kpi-value" id="kpiTotal">-</div>
+      <div class="kpi-sub" id="kpiTotalSub">Wczytywanie baz CSV...</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Aktywne w sprzedaży</div>
+      <div class="kpi-value c-green" id="kpiActive">-</div>
+      <div class="kpi-sub" id="kpiHorizon">Horyzont kalendarza: -</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Kursy w promocji (&lt; taryfa bazowa)</div>
+      <div class="kpi-value c-amber" id="kpiPromos">-</div>
+      <div class="kpi-sub" id="kpiMinPrice">Najniższa cena: -</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Wyprzedane / Końcówka (&le; 5 msc.)</div>
+      <div class="kpi-value c-red" id="kpiSoldOut">-</div>
+      <div class="kpi-sub">Wysokie obłożenie autokarów</div>
+    </div>
+  </section>
+
+  <!-- VIEW 1: CENTRUM OKAZJI -->
+  <section id="view-overview" class="view-section active">
+    <div class="filters-panel">
+      <div class="filter-group">
+        <span style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">Korytarz:</span>
+        <button class="chip active" onclick="setHubFilter('ALL', this)">Wszystkie</button>
+        <button class="chip" onclick="setHubFilter('WARSZAWA', this)">Warszawa</button>
+        <button class="chip" onclick="setHubFilter('WROCLAW', this)">Wrocław</button>
+        <button class="chip" onclick="setHubFilter('LODZ', this)">Łódź</button>
+      </div>
+      <div class="filter-group">
+        <span style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">Kierunek:</span>
+        <button class="chip active" onclick="setDirFilter('ALL', this)">Oba kierunki</button>
+        <button class="chip" onclick="setDirFilter('FROM_PODK', this)">Z Podkarpacia ➔</button>
+        <button class="chip" onclick="setDirFilter('TO_PODK', this)">⬅ Na Podkarpacie</button>
+      </div>
+    </div>
+
+    <h3 style="margin-bottom: 12px; font-size: 1rem;">🔥 Najlepsze aktualne oferty cenowe (kliknij, aby zobaczyć historię kursu)</h3>
+    <div id="dealsContainer" class="deals-grid">
+      <div class="loading-box">Pobieranie danych z folderu <code>data/</code>...</div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: TABELA KURSÓW I ARCHIWUM -->
+  <section id="view-table" class="view-section">
+    <div class="filters-panel">
+      <div class="filter-group">
+        <button class="chip" onclick="setTimeScope('ALL', this)">Wszystkie</button>
+        <button class="chip active" onclick="setTimeScope('FUTURE', this)">🟢 W sprzedaży (Przyszłe)</button>
+        <button class="chip" onclick="setTimeScope('ARCHIVE', this)">📦 Odbyte (Archiwum)</button>
+      </div>
+      <div class="filter-group">
+        <select id="selRoute" onchange="renderTable()">
+          <option value="ALL">Wszystkie 18 relacji</option>
+        </select>
+        <input type="date" id="filterDate" onchange="renderTable()" title="Filtruj po konkretnej dacie" />
+        <button class="chip" onclick="document.getElementById('filterDate').value=''; renderTable();">Wyczyść datę</button>
+        <button class="chip purple" id="btnOnlyLow" onclick="toggleOnlyLow()">Tylko Promocje / &le;5 msc.</button>
+      </div>
+      <div class="filter-group">
+        <span style="font-size:0.82rem; color:var(--text-muted);">Pokaż:</span>
+        <select id="selLimit" onchange="renderTable()">
+          <option value="50" selected>50</option>
+          <option value="150">150</option>
+          <option value="500">500</option>
+          <option value="9999">Wszystkie</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:36px;">★</th>
+            <th onclick="sortBy('dateISO')">Termin &#8597;</th>
+            <th>Dzień</th>
+            <th onclick="sortBy('dep')">Godziny &#8597;</th>
+            <th onclick="sortBy('routeLabel')">Relacja &#8597;</th>
+            <th onclick="sortBy('price')">Cena (Min &#8644; Max) &#8597;</th>
+            <th onclick="sortBy('seats')">Dostępność foteli &#8597;</th>
+            <th>Stan / Akcja</th>
+          </tr>
+        </thead>
+        <tbody id="coursesTbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VIEW 3: TABLICA FAL PRZESIADKOWYCH -->
+  <section id="view-waves" class="view-section">
+    <div class="filters-panel">
+      <div class="filter-group">
+        <span style="font-weight:700;">Wybierz dzień odjazdu:</span>
+        <input type="date" id="waveDate" onchange="renderWaves()" />
+      </div>
+      <div style="font-size:0.84rem; color:var(--text-muted);">
+        Porównanie głównych fal łączących Sanok, Krosno i Przemyśl z Warszawą, Wrocławiem i Łodzią.
+      </div>
+    </div>
+    <div id="wavesContainer" class="waves-grid"></div>
+  </section>
+
+  <!-- VIEW 4: ANALITYKA -->
+  <section id="view-analytics" class="view-section">
+    <div class="charts-grid">
+      <div class="chart-box">
+        <h3>Średnia cena biletu wg dnia tygodnia (PLN)</h3>
+        <canvas id="chartWeekdays"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Liczba aktywnych kursów w podziale na korytarze</h3>
+        <canvas id="chartCorridors"></canvas>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL: HISTORIA CENY I OBŁOŻENIA KURSU -->
+<div class="modal-backdrop" id="historyModal" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 id="modalTitle" style="font-size:1.1rem;">Historia kursu</h3>
+        <p id="modalSub" style="font-size:0.83rem; color:var(--text-muted);"></p>
+      </div>
+      <button class="close-btn" onclick="closeModal()">&times;</button>
+    </div>
+    <canvas id="historyChart" height="120"></canvas>
+  </div>
+</div>
+
+<script>
+  const CITY_NAMES = {
+    warszawa: "Warszawa",
+    wroclaw: "Wrocław",
+    lodz: "Łódź",
+    sanok: "Sanok",
+    krosno: "Krosno",
+    przemysl: "Przemyśl"
+  };
+
+  const BASE_PRICES = {
+    warszawa: 107.35,
+    wroclaw: 120.65,
+    lodz: 112.10
+  };
+
+  const DAYS_PL = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
+
+  const DEFAULT_FILES = [
+    "ceny_warszawa_sanok.csv", "ceny_sanok_warszawa.csv",
+    "ceny_warszawa_krosno.csv", "ceny_krosno_warszawa.csv",
+    "ceny_warszawa_przemysl.csv", "ceny_przemysl_warszawa.csv",
+    "ceny_wroclaw_sanok.csv", "ceny_sanok_wroclaw.csv",
+    "ceny_wroclaw_krosno.csv", "ceny_krosno_wroclaw.csv",
+    "ceny_wroclaw_przemysl.csv", "ceny_przemysl_wroclaw.csv",
+    "ceny_lodz_sanok.csv", "ceny_sanok_lodz.csv",
+    "ceny_lodz_krosno.csv", "ceny_krosno_lodz.csv",
+    "ceny_lodz_przemysl.csv", "ceny_przemysl_lodz.csv"
+  ];
+
+  let allCourses = [];
+  let maxCapacity = 70;
+  let state = {
+    hub: "ALL",
+    dir: "ALL",
+    timeScope: "FUTURE",
+    onlyLow: false,
+    onlyWatchlist: false,
+    sortKey: "dateISO",
+    sortAsc: true
+  };
+  let watchlist = new Set(JSON.parse(localStorage.getItem("argus_watchlist") || "[]"));
+  let chartHistoryInstance = null;
+  let chartWeekdaysInstance = null;
+  let chartCorridorsInstance = null;
+
+  function parseDatePL(dStr) {
+    const [dd, mm, yyyy] = dStr.split(".");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function getHubKey(fromSlug, toSlug) {
+    if (["warszawa", "wroclaw", "lodz"].includes(fromSlug)) return fromSlug;
+    return toSlug;
+  }
+
+  async function fetchCSV(url) {
+    try {
+      const resp = await fetch(url + "?t=" + Date.now());
+      if (!resp.ok) return [];
+      const text = await resp.text();
+      return Papa.parse(text, { header: true, skipEmptyLines: true }).data;
+    } catch {
+      return [];
+    }
+  }
+
+  async function init() {
+    updateWatchCount();
+    let manifest = null;
+    try {
+      const r = await fetch("data/manifest.json?t=" + Date.now());
+      if (r.ok) manifest = await r.json();
+    } catch {}
+
+    const activeFiles = (manifest && manifest.active_files && manifest.active_files.length)
+      ? manifest.active_files
+      : DEFAULT_FILES;
+    const archiveFiles = (manifest && manifest.archive_files) ? manifest.archive_files : [];
+
+    if (manifest) {
+      document.getElementById("lastUpdated").textContent = `${manifest.updated_at} (${manifest.scan_mode.toUpperCase()})`;
+      document.getElementById("kpiHorizon").textContent = `Horyzont: ${manifest.horizon_date} (${manifest.total_days} dni)`;
+      maxCapacity = manifest.max_capacity || 70;
+    } else {
+      document.getElementById("lastUpdated").textContent = "Dane z repozytorium";
+    }
+
+    const todayISO = new Date().toISOString().slice(0, 10);
+    document.getElementById("waveDate").value = todayISO;
+
+    const courseMap = new Map();
+    const routeOptions = new Set();
+
+    const processRows = (rows, filename, isArchiveFile) => {
+      const clean = filename.replace("arch_", "").replace("ceny_", "").replace(".csv", "");
+      const [fromSlug, toSlug] = clean.split("_");
+      if (!fromSlug || !toSlug) return;
+
+      const fromName = CITY_NAMES[fromSlug] || fromSlug;
+      const toName = CITY_NAMES[toSlug] || toSlug;
+      const routeLabel = `${fromName} ➔ ${toName}`;
+      const routeKey = `${fromSlug}_${toSlug}`;
+      routeOptions.add(JSON.stringify({ key: routeKey, label: routeLabel }));
+
+      const hubKey = getHubKey(fromSlug, toSlug);
+      const isFromPodk = ["sanok", "krosno", "przemysl"].includes(fromSlug);
+
+      for (const r of rows) {
+        const dStr = (r["Data kursu"] || "").trim();
+        const dep = (r["Godzina odjazdu"] || r["Godzina"] || "").trim();
+        const arr = (r["Godzina przyjazdu"] || "--:--").trim();
+        const price = parseFloat(r["Cena (PLN)"]);
+        const seatsRaw = String(r["Wolne miejsca"] || "").trim();
+        const seats = /^\d+$/.test(seatsRaw) ? parseInt(seatsRaw, 10) : -1;
+        const measuredAt = (r["Data pomiaru"] || "").trim();
+
+        if (!dStr || !dep || isNaN(price)) continue;
+
+        const dateISO = parseDatePL(dStr);
+        const id = `${routeKey}_${dStr}_${dep}`;
+
+        if (!courseMap.has(id)) {
+          courseMap.set(id, {
+            id,
+            routeKey,
+            routeLabel,
+            fromSlug,
+            toSlug,
+            fromName,
+            toName,
+            hubKey,
+            hubUpper: hubKey.toUpperCase(),
+            isFromPodk,
+            datePL: dStr,
+            dateISO,
+            dep,
+            arr,
+            price,
+            minPrice: price,
+            maxPrice: price,
+            seats,
+            isArchive: isArchiveFile || dateISO < todayISO,
+            history: []
+          });
+        }
+
+        const item = courseMap.get(id);
+        item.price = price;
+        item.minPrice = Math.min(item.minPrice, price);
+        item.maxPrice = Math.max(item.maxPrice, price);
+        if (seats >= 0) item.seats = seats;
+        item.history.push({ measuredAt, price, seats });
+      }
+    };
+
+    await Promise.all([
+      ...activeFiles.map(async f => processRows(await fetchCSV(`data/${f}`), f, false)),
+      ...archiveFiles.map(async f => processRows(await fetchCSV(`data/archive/${f}`), f, true))
+    ]);
+
+    allCourses = Array.from(courseMap.values()).sort((a, b) =>
+      (a.dateISO + a.dep).localeCompare(b.dateISO + b.dep)
+    );
+
+    // Wypełnienie selecta relacji
+    const selRoute = document.getElementById("selRoute");
+    Array.from(routeOptions).map(s => JSON.parse(s))
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .forEach(opt => {
+        const el = document.createElement("option");
+        el.value = opt.key;
+        el.textContent = opt.label;
+        selRoute.appendChild(el);
+      });
+
+    updateKPIs();
+    renderDeals();
+    renderTable();
+    renderWaves();
+    renderCharts();
+  }
+
+  function updateKPIs() {
+    const active = allCourses.filter(c => !c.isArchive);
+    const archived = allCourses.filter(c => c.isArchive);
+    const promos = active.filter(c => c.price < (BASE_PRICES[c.hubKey] || 105));
+    const lowOrSold = active.filter(c => c.seats >= 0 && c.seats <= 5);
+    const minP = active.length ? Math.min(...active.map(c => c.price)) : 0;
+
+    document.getElementById("kpiTotal").textContent = allCourses.length;
+    document.getElementById("kpiTotalSub").textContent = `${active.length} aktywnych + ${archived.length} archiwum`;
+    document.getElementById("kpiActive").textContent = active.length;
+    document.getElementById("kpiPromos").textContent = promos.length;
+    document.getElementById("kpiMinPrice").textContent = minP ? `Najniższa cena: ${minP.toFixed(2)} zł` : "Brak danych";
+    document.getElementById("kpiSoldOut").textContent = lowOrSold.length;
+  }
+
+  function renderDeals() {
+    const container = document.getElementById("dealsContainer");
+    let list = allCourses.filter(c => !c.isArchive);
+
+    if (state.hub !== "ALL") list = list.filter(c => c.hubUpper === state.hub);
+    if (state.dir === "FROM_PODK") list = list.filter(c => c.isFromPodk);
+    if (state.dir === "TO_PODK") list = list.filter(c => !c.isFromPodk);
+    if (state.onlyWatchlist) list = list.filter(c => watchlist.has(c.id));
+
+    // Sortuj od najniższej ceny, a przy równej cenie po dacie
+    const deals = list
+      .filter(c => c.price < (BASE_PRICES[c.hubKey] || 105) || (c.seats >= 0 && c.seats <= 5))
+      .sort((a, b) => a.price - b.price || a.dateISO.localeCompare(b.dateISO))
+      .slice(0, 24);
+
+    if (!deals.length) {
+      container.innerHTML = `<div class="loading-box">Brak aktywnych obniżek poniżej taryfy bazowej dla wybranych filtrów.</div>`;
+      return;
+    }
+
+    container.innerHTML = deals.map(c => {
+      const dt = new Date(c.dateISO);
+      const dayName = DAYS_PL[dt.getDay()];
+      const baseP = BASE_PRICES[c.hubKey] || c.maxPrice;
+      const diff = baseP > c.price ? `-${(baseP - c.price).toFixed(2)} zł` : "Końcówka msc.";
+      const seatsTxt = c.seats >= 0 ? `💺 Wolne miejsca: <b>${c.seats}</b>` : "💺 Miejsca: B/D (tryb Lite)";
+      return `
+        <div class="deal-card" onclick="openHistory('${c.id}')">
+          <div class="deal-top">
+            <span class="deal-price">${c.price.toFixed(2)} zł</span>
+            <span class="badge badge-ok">${diff}</span>
+          </div>
+          <div class="deal-route">${c.routeLabel}</div>
+          <div class="deal-meta">📅 <b>${c.datePL} (${dayName})</b> | ⏰ ${c.dep} &rarr; ${c.arr}</div>
+          <div class="deal-meta">${seatsTxt}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById("coursesTbody");
+    const routeVal = document.getElementById("selRoute").value;
+    const dateVal = document.getElementById("filterDate").value;
+    const limit = parseInt(document.getElementById("selLimit").value, 10);
+
+    let list = allCourses.slice();
+    if (state.timeScope === "FUTURE") list = list.filter(c => !c.isArchive);
+    if (state.timeScope === "ARCHIVE") list = list.filter(c => c.isArchive);
+    if (routeVal !== "ALL") list = list.filter(c => c.routeKey === routeVal);
+    if (dateVal) list = list.filter(c => c.dateISO === dateVal);
+    if (state.onlyWatchlist) list = list.filter(c => watchlist.has(c.id));
+    if (state.onlyLow) {
+      list = list.filter(c => c.price < (BASE_PRICES[c.hubKey] || 105) || (c.seats >= 0 && c.seats <= 5));
+    }
+
+    list.sort((a, b) => {
+      const va = a[state.sortKey];
+      const vb = b[state.sortKey];
+      const res = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb));
+      return state.sortAsc ? res : -res;
+    });
+
+    const sliced = list.slice(0, limit);
+    if (!sliced.length) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">Brak kursów spełniających wybrane kryteria.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = sliced.map(c => {
+      const dt = new Date(c.dateISO);
+      const dayIdx = dt.getDay();
+      const isWknd = (dayIdx === 0 || dayIdx === 5 || dayIdx === 6);
+      const isPromo = c.price < (BASE_PRICES[c.hubKey] || 105);
+      const rangeHtml = c.minPrice !== c.maxPrice
+        ? `<span class="price-range">(${c.minPrice.toFixed(0)} &rightleftharpoons; ${c.maxPrice.toFixed(0)} zł)</span>`
+        : "";
+
+      let seatHtml = `<span style="color:var(--text-muted); font-size:0.82rem;">B/D (Lite)</span>`;
+      if (c.seats >= 0) {
+        const pct = Math.min(100, Math.round((c.seats / maxCapacity) * 100));
+        const barColor = c.seats === 0 ? "var(--red-alert)" : (c.seats <= 8 ? "var(--amber)" : "var(--green)");
+        seatHtml = `
+          <div class="seat-cell">
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${barColor};"></div></div>
+            <span class="seat-txt">${c.seats} os.</span>
+          </div>
+        `;
+      }
+
+      let statusBadge = `<span class="badge badge-ok">W sprzedaży</span>`;
+      if (c.isArchive) statusBadge = `<span class="badge badge-arch">Odbyty</span>`;
+      else if (c.seats === 0) statusBadge = `<span class="badge badge-sold">Wyprzedany</span>`;
+      else if (c.seats > 0 && c.seats <= 5) statusBadge = `<span class="badge badge-low">Ostatnie ${c.seats}</span>`;
+
+      const starred = watchlist.has(c.id) ? "starred" : "";
+
+      return `
+        <tr onclick="openHistory('${c.id}')" style="cursor:pointer;">
+          <td onclick="event.stopPropagation(); toggleStar('${c.id}')">
+            <button class="star-btn ${starred}" title="Obserwuj kurs">${starred ? "★" : "☆"}</button>
+          </td>
+          <td><b>${c.datePL}</b></td>
+          <td><span class="day-pill ${isWknd ? "wknd" : ""}">${DAYS_PL[dayIdx]}</span></td>
+          <td><b>${c.dep}</b> <span style="color:var(--text-muted);">&rarr; ${c.arr}</span></td>
+          <td>${c.routeLabel}</td>
+          <td>
+            <span class="${isPromo ? "price-promo" : "price-std"}">${c.price.toFixed(2)} zł</span>
+            ${rangeHtml}
+          </td>
+          <td>${seatHtml}</td>
+          <td onclick="event.stopPropagation()">
+            ${statusBadge}
+            ${!c.isArchive ? `<a class="buy-link" href="https://neobus.pl/" target="_blank" rel="noopener">Kup &nearr;</a>` : ""}
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function renderWaves() {
+    const container = document.getElementById("wavesContainer");
+    const targetISO = document.getElementById("waveDate").value;
+    const dayCourses = allCourses.filter(c => c.dateISO === targetISO);
+
+    if (!dayCourses.length) {
+      container.innerHTML = `<div class="loading-box">Brak zapisanych kursów na wybrany dzień (${targetISO}).</div>`;
+      return;
+    }
+
+    // Grupowanie po korytarzu i kierunku
+    const groups = {};
+    for (const c of dayCourses) {
+      const dirLabel = c.isFromPodk ? "Z Podkarpacia ➔" : "⬅ Z węzła na Podkarpacie";
+      const key = `${CITY_NAMES[c.hubKey]} — ${dirLabel}`;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(c);
+    }
+
+    container.innerHTML = Object.entries(groups).map(([title, items]) => {
+      items.sort((a, b) => a.dep.localeCompare(b.dep));
+      const rowsHtml = items.map(c => {
+        const seats = c.seats >= 0 ? `${c.seats} msc.` : "B/D";
+        const isPromo = c.price < (BASE_PRICES[c.hubKey] || 105);
+        return `
+          <div class="wave-row">
+            <div><b>${c.dep} &rarr; ${c.arr}</b> &bull; ${c.routeLabel}</div>
+            <div>
+              <span class="${isPromo ? "price-promo" : "price-std"}">${c.price.toFixed(2)} zł</span>
+              <span style="color:var(--text-muted); font-size:0.8rem; margin-left:8px;">[${seats}]</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="wave-card">
+          <div class="wave-header">
+            <strong>${title}</strong>
+            <span class="badge badge-arch">${items.length} kursów</span>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderCharts() {
+    const active = allCourses.filter(c => !c.isArchive);
+    if (!active.length) return;
+
+    // 1. Średnia cena wg dnia tygodnia
+    const byDay = Array.from({ length: 7 }, () => []);
+    for (const c of active) {
+      const d = new Date(c.dateISO).getDay();
+      byDay[d].push(c.price);
+    }
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const labelsW = order.map(i => DAYS_PL[i]);
+    const avgPrices = order.map(i => byDay[i].length ? +(byDay[i].reduce((a, b) => a + b, 0) / byDay[i].length).toFixed(2) : 0);
+
+    if (chartWeekdaysInstance) chartWeekdaysInstance.destroy();
+    chartWeekdaysInstance = new Chart(document.getElementById("chartWeekdays"), {
+      type: "bar",
+      data: {
+        labels: labelsW,
+        datasets: [{ label: "Średnia cena (PLN)", data: avgPrices, backgroundColor: "#c81e1e", borderRadius: 6 }]
+      },
+      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: false } } }
+    });
+
+    // 2. Kursy na korytarz
+    const counts = { Warszawa: 0, Wrocław: 0, Łódź: 0 };
+    for (const c of active) {
+      const name = CITY_NAMES[c.hubKey];
+      if (counts[name] !== undefined) counts[name]++;
+    }
+
+    if (chartCorridorsInstance) chartCorridorsInstance.destroy();
+    chartCorridorsInstance = new Chart(document.getElementById("chartCorridors"), {
+      type: "doughnut",
+      data: {
+        labels: Object.keys(counts),
+        datasets: [{ data: Object.values(counts), backgroundColor: ["#dc2626", "#f59e0b", "#10b981"], borderWidth: 0 }]
+      }
+    });
+  }
+
+  function openHistory(id) {
+    const c = allCourses.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById("modalTitle").textContent = `${c.routeLabel} | ${c.datePL} (${c.dep} ➔ ${c.arr})`;
+    document.getElementById("modalSub").textContent = `Liczba zarejestrowanych zmian w CSV: ${c.history.length} | Widełki: ${c.minPrice.toFixed(2)} – ${c.maxPrice.toFixed(2)} zł`;
+
+    const labels = c.history.map(h => h.measuredAt || "Pomiar");
+    const prices = c.history.map(h => h.price);
+    const seats = c.history.map(h => h.seats >= 0 ? h.seats : null);
+
+    if (chartHistoryInstance) chartHistoryInstance.destroy();
+    chartHistoryInstance = new Chart(document.getElementById("historyChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "Cena (PLN)", data: prices, borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.15)", tension: 0.25, yAxisID: "y" },
+          { label: "Wolne miejsca", data: seats, borderColor: "#f59e0b", borderDash: [5, 5], tension: 0.25, yAxisID: "y1" }
+        ]
+      },
+      options: {
+        scales: {
+          y: { type: "linear", position: "left", title: { display: true, text: "Cena (PLN)" } },
+          y1: { type: "linear", position: "right", min: 0, max: maxCapacity, grid: { drawOnChartArea: false }, title: { display: true, text: "Fotele" } }
+        }
+      }
+    });
+
+    document.getElementById("historyModal").classList.add("open");
+  }
+
+  function closeModal() { document.getElementById("historyModal").classList.remove("open"); }
+
+  function switchTab(tab, btn) {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".view-section").forEach(s => s.classList.remove("active"));
+    document.getElementById(`view-${tab}`).classList.add("active");
+  }
+
+  function setHubFilter(hub, btn) {
+    state.hub = hub;
+    btn.parentElement.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+    renderDeals();
+  }
+
+  function setDirFilter(dir, btn) {
+    state.dir = dir;
+    btn.parentElement.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+    renderDeals();
+  }
+
+  function setTimeScope(scope, btn) {
+    state.timeScope = scope;
+    btn.parentElement.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+    renderTable();
+  }
+
+  function toggleOnlyLow() {
+    state.onlyLow = !state.onlyLow;
+    document.getElementById("btnOnlyLow").classList.toggle("active", state.onlyLow);
+    renderTable();
+  }
+
+  function toggleStar(id) {
+    if (watchlist.has(id)) watchlist.delete(id);
+    else watchlist.add(id);
+    localStorage.setItem("argus_watchlist", JSON.stringify(Array.from(watchlist)));
+    updateWatchCount();
+    renderTable();
+    renderDeals();
+  }
+
+  function updateWatchCount() {
+    document.getElementById("watchCount").textContent = watchlist.size;
+  }
+
+  function toggleWatchlistOnly() {
+    state.onlyWatchlist = !state.onlyWatchlist;
+    document.getElementById("btnWatchlist").classList.toggle("active-star", state.onlyWatchlist);
+    renderDeals();
+    renderTable();
+  }
+
+  function sortBy(key) {
+    if (state.sortKey === key) state.sortAsc = !state.sortAsc;
+    else { state.sortKey = key; state.sortAsc = true; }
+    renderTable();
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute("data-theme") === "dark";
+    html.setAttribute("data-theme", isDark ? "light" : "dark");
+    document.getElementById("btnTheme").textContent = isDark ? "🌙 Tryb ciemny" : "☀️ Tryb jasny";
+  }
+
+  init();
+</script>
+</body>
+</html>
