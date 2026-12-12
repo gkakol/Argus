@@ -112,8 +112,8 @@ class Departure:
 
 class ArgusCore:
     """
-    Pełny silnik skanowania cen oraz dokładnej liczby wolnych miejsc (binary search)
-    z podwójną weryfikacją nagłych zer (ochrona przed chwilowymi timeoutami API).
+    Szybki i stabilny silnik skanowania cen oraz dokładnej liczby wolnych miejsc
+    z lekką ochroną przed pojedynczym timeoutem (bez zawieszania runnera).
     """
 
     def __init__(self, max_capacity: int = 70, data_dir: str = "data"):
@@ -128,15 +128,15 @@ class ArgusCore:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
             retries = Retry(
-                total=3, backoff_factor=0.35, status_forcelist=[500, 502, 503, 504]
+                total=1, backoff_factor=0.2, status_forcelist=[502, 503, 504]
             )
             adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=6, pool_maxsize=12
+                max_retries=retries, pool_connections=4, pool_maxsize=8
             )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
             try:
-                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=8)
+                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=6)
             except Exception:
                 pass
             self._thread_local.session = s
@@ -182,13 +182,13 @@ class ArgusCore:
 
     def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=9
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=6
                 )
                 if r.status_code != 200:
-                    time.sleep(0.15 * (attempt + 1))
+                    time.sleep(0.08)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -197,7 +197,8 @@ class ArgusCore:
                 if isinstance(data, dict):
                     return data
             except Exception:
-                time.sleep(0.2 * (attempt + 1))
+                if attempt == 0:
+                    time.sleep(0.1)
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
@@ -375,7 +376,7 @@ class ArgusCore:
             writer.writerows(active_rows)
 
     # =====================================================================
-    #        WYZNACZANIE LICZBY MIEJSC Z OCHRONĄ PRZED FAŁSZYWYMI ZERAMI
+    #        WYZNACZANIE LICZBY MIEJSC (LEKKI BINARY SEARCH)
     # =====================================================================
 
     def _find_exact_seats(
@@ -389,40 +390,18 @@ class ArgusCore:
         is_there: bool,
         prev_seats: int = -1,
     ) -> int:
-        """
-        Wyszukuje maksymalną liczbę dostępnych biletów (1..max_capacity).
-        Jeśli wynik wynosi 0, a poprzedni pomiar pokazywał > 5 miejsc,
-        wykonuje ponowną weryfikację, aby wyeliminować chwilowe timeouty API.
-        """
         low = 1
         high = self.max_capacity
         best = 0
-        had_network_error = False
-
-        # Szybkie sprawdzenie najpierw wokół poprzedniej znanej wartości (optymalizacja)
-        if 1 <= prev_seats <= self.max_capacity:
-            t_p, r_p = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=prev_seats)
-            if t_p is None and r_p is None:
-                had_network_error = True
-            else:
-                bucket = (t_p if is_there else r_p) or {}
-                if dep_time in bucket:
-                    best = prev_seats
-                    low = prev_seats + 1
-                else:
-                    high = prev_seats - 1
+        had_error = False
 
         while low <= high:
             mid = (low + high) // 2
             time.sleep(0.02)
             t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=mid)
             if t_m is None and r_m is None:
-                had_network_error = True
-                # Przy błędzie sieci nie zakładamy od razu braku miejsc — próbujemy ponownie raz
-                time.sleep(0.35)
-                t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=mid)
-                if t_m is None and r_m is None:
-                    break
+                had_error = True
+                break
 
             bucket = (t_m if is_there else r_m) or {}
             if dep_time in bucket:
@@ -431,22 +410,19 @@ class ArgusCore:
             else:
                 high = mid - 1
 
-        # Podwójna weryfikacja podejrzanego spadku do 0
-        if best == 0 and (prev_seats > 5 or had_network_error):
-            time.sleep(0.6)
+        # Jeśli wystąpił błąd połączenia, zachowujemy poprzedni stan zamiast wpisywać 0
+        if had_error and best == 0:
+            return prev_seats if prev_seats >= 0 else -1
+
+        # Jednorazowe sprawdzenie przy podejrzanym spadku z >5 miejsc do 0 (bez ponownego binary search)
+        if best == 0 and prev_seats > 5:
+            time.sleep(0.15)
             t_v, r_v = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=1)
             if t_v is None and r_v is None:
-                # Błąd połączenia — zachowaj poprzedni stan zamiast wpisywać fałszywe 0
-                logger.warning(f"[ANTI-GLITCH] Timeout dla {date_str} {dep_time} — zachowuję {prev_seats} msc.")
-                return prev_seats if prev_seats >= 0 else -1
-
+                return prev_seats
             bucket_v = (t_v if is_there else r_v) or {}
             if dep_time in bucket_v:
-                # Kurs jednak jest dostępny — uruchamiamy pełny binary search od nowa
-                logger.info(f"[ANTI-GLITCH] Odzyskano kurs {date_str} {dep_time} po chwilowej czkawce API.")
-                return self._find_exact_seats(
-                    from_id, from_name, to_id, to_name, date_str, dep_time, is_there, prev_seats=-1
-                )
+                return prev_seats
 
         return best
 
