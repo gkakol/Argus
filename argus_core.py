@@ -78,8 +78,8 @@ ALL_STOPS = {
     "wroclaw": {"id": "77", "name": "WROCŁAW PKS Polbus"},
     "zagorz": {"id": "68", "name": "ZAGÓRZ osiedle"},
     "zarnow": {"id": "115", "name": "ŻARNÓW Pl.Piłsudskiego/Rynek"},
-    "lodz_fabryczna": {"id": "93", "name": "ŁÓDŹ FABRYCZNA WPA"},
-    "lodz": {"id": "88", "name": "ŁÓDŹ KALISKA Włókniarzy/Karolewska"},
+    "lodz": {"id": "93", "name": "ŁÓDŹ FABRYCZNA WPA"},
+    "lodz_kaliska": {"id": "88", "name": "ŁÓDŹ KALISKA Włókniarzy/Karolewska"},
     "loniow": {"id": "53", "name": "ŁONIÓW"},
 }
 
@@ -112,8 +112,8 @@ class Departure:
 
 class ArgusCore:
     """
-    Szybki i stabilny silnik skanowania cen oraz dokładnej liczby wolnych miejsc
-    z lekką ochroną przed pojedynczym timeoutem (bez zawieszania runnera).
+    Szybki silnik skanowania cen i miejsc wykorzystujący wąskie okno poszukiwań (delta-search)
+    wokół ostatniego znanego stanu (prev_seats) oraz odporność na rate-limiting API.
     """
 
     def __init__(self, max_capacity: int = 70, data_dir: str = "data"):
@@ -128,10 +128,10 @@ class ArgusCore:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
             retries = Retry(
-                total=1, backoff_factor=0.2, status_forcelist=[502, 503, 504]
+                total=1, backoff_factor=0.3, status_forcelist=[502, 503, 504]
             )
             adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=4, pool_maxsize=8
+                max_retries=retries, pool_connections=2, pool_maxsize=4
             )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
@@ -188,7 +188,7 @@ class ArgusCore:
                     GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=6
                 )
                 if r.status_code != 200:
-                    time.sleep(0.08)
+                    time.sleep(0.25)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -198,7 +198,7 @@ class ArgusCore:
                     return data
             except Exception:
                 if attempt == 0:
-                    time.sleep(0.1)
+                    time.sleep(0.3)
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
@@ -376,8 +376,27 @@ class ArgusCore:
             writer.writerows(active_rows)
 
     # =====================================================================
-    #        WYZNACZANIE LICZBY MIEJSC (LEKKI BINARY SEARCH)
+    #        WYZNACZANIE LICZBY MIEJSC (DELTA-SEARCH + BINARY SEARCH)
     # =====================================================================
+
+    def _check_available(
+        self,
+        from_id: str,
+        from_name: str,
+        to_id: str,
+        to_name: str,
+        date_str: str,
+        dep_time: str,
+        is_there: bool,
+        passengers: int,
+    ) -> Optional[bool]:
+        """Zwraca True (jest miejsce), False (brak miejsca) lub None (błąd sieci / rate-limit)."""
+        time.sleep(0.08)
+        t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=passengers)
+        if t_m is None and r_m is None:
+            return None
+        bucket = (t_m if is_there else r_m) or {}
+        return dep_time in bucket
 
     def _find_exact_seats(
         self,
@@ -390,38 +409,65 @@ class ArgusCore:
         is_there: bool,
         prev_seats: int = -1,
     ) -> int:
+        """
+        Zoptymalizowany algorytm:
+        1. Jeśli znamy poprzednią liczbę miejsc (prev_seats >= 1), zawężamy okno poszukiwań
+           najpierw do [max(1, prev_seats - 6), min(max_capacity, prev_seats + 3)] (1–3 zapytania zamiast 7!).
+        2. Dla nowych kursów (prev_seats == -1) lub dużych zmian wykonuje klasyczny binary search 1..max_capacity.
+        """
         low = 1
         high = self.max_capacity
         best = 0
-        had_error = False
+
+        if 1 <= prev_seats <= self.max_capacity:
+            win_low = max(1, prev_seats - 6)
+            win_high = min(self.max_capacity, prev_seats + 3)
+
+            res_prev = self._check_available(from_id, from_name, to_id, to_name, date_str, dep_time, is_there, prev_seats)
+            if res_prev is None:
+                return prev_seats
+
+            if res_prev:
+                best = prev_seats
+                if prev_seats < self.max_capacity:
+                    res_up = self._check_available(from_id, from_name, to_id, to_name, date_str, dep_time, is_there, win_high)
+                    if res_up is None:
+                        return best
+                    if res_up:
+                        best = win_high
+                        low = win_high + 1
+                        high = self.max_capacity
+                    else:
+                        low = prev_seats + 1
+                        high = win_high - 1
+                else:
+                    return self.max_capacity
+            else:
+                res_down = self._check_available(from_id, from_name, to_id, to_name, date_str, dep_time, is_there, win_low)
+                if res_down is None:
+                    return prev_seats
+                if res_down:
+                    best = win_low
+                    low = win_low + 1
+                    high = prev_seats - 1
+                else:
+                    low = 1
+                    high = win_low - 1
 
         while low <= high:
             mid = (low + high) // 2
-            time.sleep(0.02)
-            t_m, r_m = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=mid)
-            if t_m is None and r_m is None:
-                had_error = True
-                break
-
-            bucket = (t_m if is_there else r_m) or {}
-            if dep_time in bucket:
+            res = self._check_available(from_id, from_name, to_id, to_name, date_str, dep_time, is_there, mid)
+            if res is None:
+                return best if best > 0 else (prev_seats if prev_seats >= 0 else -1)
+            if res:
                 best = mid
                 low = mid + 1
             else:
                 high = mid - 1
 
-        # Jeśli wystąpił błąd połączenia, zachowujemy poprzedni stan zamiast wpisywać 0
-        if had_error and best == 0:
-            return prev_seats if prev_seats >= 0 else -1
-
-        # Jednorazowe sprawdzenie przy podejrzanym spadku z >5 miejsc do 0 (bez ponownego binary search)
         if best == 0 and prev_seats > 5:
-            time.sleep(0.15)
-            t_v, r_v = self.query_roundtrip_raw(from_id, from_name, to_id, to_name, date_str, passengers=1)
-            if t_v is None and r_v is None:
-                return prev_seats
-            bucket_v = (t_v if is_there else r_v) or {}
-            if dep_time in bucket_v:
+            res_v = self._check_available(from_id, from_name, to_id, to_name, date_str, dep_time, is_there, 1)
+            if res_v is None or res_v is True:
                 return prev_seats
 
         return best
@@ -441,8 +487,15 @@ class ArgusCore:
         there_base, return_base = self.query_roundtrip_raw(
             f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
         )
+
+        # Jeśli API zwróciło puste/błędne dane (rate-limit), powtarzamy dzień po 1.5s
         if not there_base and not return_base:
-            return [], []
+            time.sleep(1.5)
+            there_base, return_base = self.query_roundtrip_raw(
+                f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
+            )
+            if not there_base and not return_base:
+                return [], []
 
         there_courses: List[Departure] = []
         return_courses: List[Departure] = []
