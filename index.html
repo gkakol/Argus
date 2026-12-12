@@ -398,7 +398,7 @@
   <!-- HEADER -->
   <header class="hero-banner">
     <div class="brand-left">
-      <div class="brand-logo">NEOBUS</div>
+      <div class="brand-logo"><span style="color:#0f172a;">NEO</span>BUS</div>
       <div class="brand-title">
         <h1>ARGUS // RADAR CEN &amp; OBŁOŻENIA</h1>
         <p>Korytarze N1/N2 (Warszawa) &bull; N3 (Wrocław) &bull; N4 (Łódź) | Węzły: Niebylec &amp; Rzeszów</p>
@@ -569,11 +569,21 @@
     przemysl: "Przemyśl"
   };
 
-  const BASE_PRICES = {
-    warszawa: 107.35,
-    wroclaw: 120.65,
-    lodz: 112.10
+  const ROUTE_BASE_PRICES = {
+    warszawa_sanok: 107.35, sanok_warszawa: 107.35,
+    warszawa_przemysl: 107.35, przemysl_warszawa: 107.35,
+    warszawa_krosno: 100.70, krosno_warszawa: 100.70,
+    wroclaw_sanok: 120.65, sanok_wroclaw: 120.65,
+    wroclaw_krosno: 120.65, krosno_wroclaw: 120.65,
+    wroclaw_przemysl: 120.65, przemysl_wroclaw: 120.65,
+    lodz_sanok: 112.10, sanok_lodz: 112.10,
+    lodz_krosno: 112.10, krosno_lodz: 112.10,
+    lodz_przemysl: 112.10, przemysl_lodz: 112.10
   };
+
+  function getBasePrice(c) {
+    return ROUTE_BASE_PRICES[c.routeKey] || 107.35;
+  }
 
   const DAYS_PL = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
 
@@ -745,7 +755,7 @@
   function updateKPIs() {
     const active = allCourses.filter(c => !c.isArchive);
     const archived = allCourses.filter(c => c.isArchive);
-    const promos = active.filter(c => c.price < (BASE_PRICES[c.hubKey] || 105));
+    const promos = active.filter(c => c.price < getBasePrice(c));
     const lowOrSold = active.filter(c => c.seats >= 0 && c.seats <= 5);
     const minP = active.length ? Math.min(...active.map(c => c.price)) : 0;
 
@@ -768,7 +778,7 @@
 
     // Sortuj od najniższej ceny, a przy równej cenie po dacie
     const deals = list
-      .filter(c => c.price < (BASE_PRICES[c.hubKey] || 105) || (c.seats >= 0 && c.seats <= 5))
+      .filter(c => c.price < getBasePrice(c) || (c.seats >= 0 && c.seats <= 5))
       .sort((a, b) => a.price - b.price || a.dateISO.localeCompare(b.dateISO))
       .slice(0, 24);
 
@@ -780,7 +790,7 @@
     container.innerHTML = deals.map(c => {
       const dt = new Date(c.dateISO);
       const dayName = DAYS_PL[dt.getDay()];
-      const baseP = BASE_PRICES[c.hubKey] || c.maxPrice;
+      const baseP = getBasePrice(c);
       const diff = baseP > c.price ? `-${(baseP - c.price).toFixed(2)} zł` : "Końcówka msc.";
       const seatsTxt = c.seats >= 0 ? `💺 Wolne miejsca: <b>${c.seats}</b>` : "💺 Miejsca: B/D (tryb Lite)";
       return `
@@ -810,7 +820,7 @@
     if (dateVal) list = list.filter(c => c.dateISO === dateVal);
     if (state.onlyWatchlist) list = list.filter(c => watchlist.has(c.id));
     if (state.onlyLow) {
-      list = list.filter(c => c.price < (BASE_PRICES[c.hubKey] || 105) || (c.seats >= 0 && c.seats <= 5));
+      list = list.filter(c => c.price < getBasePrice(c) || (c.seats >= 0 && c.seats <= 5));
     }
 
     list.sort((a, b) => {
@@ -830,7 +840,7 @@
       const dt = new Date(c.dateISO);
       const dayIdx = dt.getDay();
       const isWknd = (dayIdx === 0 || dayIdx === 5 || dayIdx === 6);
-      const isPromo = c.price < (BASE_PRICES[c.hubKey] || 105);
+      const isPromo = c.price < getBasePrice(c);
       const rangeHtml = c.minPrice !== c.maxPrice
         ? `<span class="price-range">(${c.minPrice.toFixed(0)} &rightleftharpoons; ${c.maxPrice.toFixed(0)} zł)</span>`
         : "";
@@ -900,7 +910,7 @@
       items.sort((a, b) => a.dep.localeCompare(b.dep));
       const rowsHtml = items.map(c => {
         const seats = c.seats >= 0 ? `${c.seats} msc.` : "B/D";
-        const isPromo = c.price < (BASE_PRICES[c.hubKey] || 105);
+        const isPromo = c.price < getBasePrice(c);
         return `
           <div class="wave-row">
             <div><b>${c.dep} &rarr; ${c.arr}</b> &bull; ${c.routeLabel}</div>
@@ -1069,3 +1079,5 @@
 </script>
 </body>
 </html>
+
+Analizuję
