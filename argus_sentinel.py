@@ -11,6 +11,7 @@ import time
 from typing import Dict, List, Tuple
 import requests
 
+# Wymuszenie natychmiastowego wypisywania logów w konsoli (bez buforowania w GitHub Actions)
 try:
     sys.stdout.reconfigure(line_buffering=True)
     sys.stderr.reconfigure(line_buffering=True)
@@ -24,8 +25,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS_FULL = 4
-PARALLEL_WORKERS_LITE = 8
+PARALLEL_WORKERS = 4
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -43,7 +43,7 @@ _print_lock = threading.Lock()
 
 
 def log_live(msg: str):
-    """Wypisuje komunikat natychmiast na ekran z wymuszonym flush."""
+    """Wypisuje komunikat natychmiast na ekran z wymuszonym flush (bez mieszania linii między wątkami)."""
     with _print_lock:
         print(msg, flush=True)
 
@@ -52,6 +52,7 @@ def get_pl_now() -> datetime:
     return datetime.now(PL_TZ)
 
 
+# Posortowane relacje: Warszawa -> Wrocław -> Łódź (18 kierunków w CSV)
 TARGET_ROUTES = [
     # 1. Warszawa
     ("warszawa", "sanok"),
@@ -81,6 +82,7 @@ class ArgusSentinel:
 
     @staticmethod
     def format_date_with_weekday(date_str: str) -> str:
+        """Zwraca datę ze skrótem dnia tygodnia, np. '12.12.2026 (Sb)'."""
         try:
             dt = datetime.strptime(date_str, "%d.%m.%Y")
             return f"{date_str} ({DAYS_PL[dt.weekday()]})"
@@ -90,35 +92,6 @@ class ArgusSentinel:
     # =====================================================================
     #                  1. RADAR HORYZONTU SPRZEDAŻY
     # =====================================================================
-
-    def get_sales_horizon(self) -> Tuple[str, int]:
-        """
-        W trybie FULL zawsze sprawdza aktualny horyzont.
-        W trybie LITE używa zapisanego horyzontu z pliku (jeśli jest świeższy niż 12h),
-        żeby oszczędzić zbędne zapytania na starcie.
-        """
-        prev_furthest = ""
-        file_age_hours = 999.0
-
-        if os.path.isfile(HORIZON_FILE):
-            try:
-                file_age_hours = (time.time() - os.path.getmtime(HORIZON_FILE)) / 3600.0
-                with open(HORIZON_FILE, "r", encoding="utf-8") as f:
-                    prev_furthest = f.read().strip()
-            except Exception:
-                pass
-
-        if self.mode == "lite" and prev_furthest and file_age_hours < 12.0:
-            try:
-                p_dt = datetime.strptime(prev_furthest, "%d.%m.%Y").date()
-                total_days = max(1, (p_dt - date.today()).days + 1)
-                return prev_furthest, total_days
-            except ValueError:
-                pass
-
-        furthest_date, total_days = self.detect_sales_horizon(prev_furthest)
-        self.check_and_notify_horizon(furthest_date, prev_furthest)
-        return furthest_date, total_days
 
     def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int]:
         today = date.today()
@@ -157,7 +130,7 @@ class ArgusSentinel:
                     probe_d.strftime("%d.%m.%Y"),
                     passengers=1,
                 )
-                time.sleep(0.03)
+                time.sleep(0.04)
                 if t_p or r_p:
                     curr_probe = probe_d
                     low_days = (curr_probe - today).days
@@ -190,9 +163,17 @@ class ArgusSentinel:
         total_days = max(1, (last_valid_day - today).days + 1)
         return last_valid_day.strftime("%d.%m.%Y"), total_days
 
-    def check_and_notify_horizon(self, new_furthest: str, prev: str):
+    def check_and_notify_horizon(self, new_furthest: str):
         if not new_furthest:
             return
+
+        prev = ""
+        if os.path.isfile(HORIZON_FILE):
+            try:
+                with open(HORIZON_FILE, "r", encoding="utf-8") as f:
+                    prev = f.read().strip()
+            except Exception:
+                pass
 
         if not prev:
             with open(HORIZON_FILE, "w", encoding="utf-8") as f:
@@ -212,8 +193,11 @@ class ArgusSentinel:
                     f"📅 Do: **{new_label}** (wcześniej: `{prev_label}`, **+{diff_days} dni**) | https://neobus.pl/"
                 )
                 self.send_discord_messages([msg])
-            with open(HORIZON_FILE, "w", encoding="utf-8") as f:
-                f.write(new_furthest)
+                with open(HORIZON_FILE, "w", encoding="utf-8") as f:
+                    f.write(new_furthest)
+            elif d_new > d_prev:
+                with open(HORIZON_FILE, "w", encoding="utf-8") as f:
+                    f.write(new_furthest)
         except Exception as e:
             log_live(f"[WARN] Błąd sprawdzania horyzontu: {e}")
 
@@ -365,78 +349,57 @@ class ArgusSentinel:
                 log_live(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
 
     # =====================================================================
-    #      3A. TRYB LITE: PŁASKA PULA ZADAŃ (RELACJA, DZIEŃ) - MAX SPEED
+    #                     3. ORKIESTRACJA SKANOWANIA
     # =====================================================================
 
-    def run_lite_flat_pool(self, dates_to_scan: List[str]) -> List[dict]:
-        """
-        Wrzucone do jednej płaskiej puli 8 wątków: wszystkie (origin, dest, date).
-        Zero przestojów na końcówce (wszystkie wątki pracują do ostatniego zapytania).
-        """
+    def scan_route_pair(
+        self,
+        origin: str,
+        dest: str,
+        dates: List[str],
+    ) -> List[dict]:
         t0 = time.time()
-        all_tasks = [
-            (orig, dst, d)
-            for orig, dst in TARGET_ROUTES
-            for d in dates_to_scan
-        ]
-        total_tasks = len(all_tasks)
-        log_live(f"⚡ [LITE TURBO] Uruchamiam płaską pulę {total_tasks} zadań na {PARALLEL_WORKERS_LITE} wątkach...")
+        total_d = len(dates)
+        route_tag = f"{origin.upper()} <-> {dest.upper()}"
+        log_live(f"  ▶️ [START] {route_tag} ({total_d} dni do sprawdzenia)...")
 
-        results_there: Dict[Tuple[str, str], List[Departure]] = defaultdict(list)
-        results_return: Dict[Tuple[str, str], List[Departure]] = defaultdict(list)
+        csv_there = self.core.get_csv_filename(origin, dest)
+        csv_return = self.core.get_csv_filename(dest, origin)
 
-        completed = 0
-        total_courses_found = 0
+        snap_there = self.core.load_previous_snapshot(csv_there)
+        snap_return = self.core.load_previous_snapshot(csv_return)
+        combined_prev = {**snap_there, **snap_return}
 
-        with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS_LITE) as executor:
-            future_map = {
-                executor.submit(self.core.fetch_roundtrip_day, orig, dst, d): (orig, dst, d)
-                for orig, dst, d in all_tasks
-            }
+        collected_there: List[Departure] = []
+        collected_return: List[Departure] = []
 
-            for fut in as_completed(future_map):
-                orig, dst, d = future_map[fut]
-                completed += 1
-                try:
-                    t_c, r_c = fut.result()
-                    if t_c:
-                        results_there[(orig, dst)].extend(t_c)
-                    if r_c:
-                        results_return[(orig, dst)].extend(r_c)
-                    total_courses_found += len(t_c) + len(r_c)
-                except Exception:
-                    pass
+        for idx, d in enumerate(dates, start=1):
+            time.sleep(0.03)
+            if self.mode == "lite":
+                t_courses, r_courses = self.core.fetch_roundtrip_day(
+                    origin, dest, d, prev_snapshot=combined_prev
+                )
+            else:
+                t_courses, r_courses = self.core.fetch_roundtrip_day(
+                    origin, dest, d, check_seats=True, prev_snapshot=combined_prev
+                )
+            collected_there.extend(t_courses)
+            collected_return.extend(r_courses)
 
-                if completed % 100 == 0 or completed == total_tasks:
-                    elapsed = time.time() - t0
-                    pct = (completed / total_tasks) * 100
-                    log_live(
-                        f"  ⚡ Postęp LITE: {completed}/{total_tasks} ({pct:.0f}%) | "
-                        f"Pobrano kursów: {total_courses_found} | Czas: {elapsed:.1f}s"
-                    )
+            if idx == 1 or idx % 10 == 0 or idx == total_d:
+                elapsed_r = time.time() - t0
+                log_live(
+                    f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
+                    f"Pobrano łącznie: {len(collected_there) + len(collected_return)} kursów | {elapsed_r:.1f}s"
+                )
 
-        all_raw_events = []
-        for orig, dst in TARGET_ROUTES:
-            csv_there = self.core.get_csv_filename(orig, dst)
-            csv_return = self.core.get_csv_filename(dst, orig)
+        events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
+        events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
 
-            snap_there = self.core.load_previous_snapshot(csv_there)
-            snap_return = self.core.load_previous_snapshot(csv_return)
+        self.core.save_and_rotate_csv(csv_there, collected_there)
+        self.core.save_and_rotate_csv(csv_return, collected_return)
 
-            c_there = sorted(results_there[(orig, dst)], key=lambda x: (x.date, x.departure_time))
-            c_return = sorted(results_return[(orig, dst)], key=lambda x: (x.date, x.departure_time))
-
-            all_raw_events.extend(self.collect_raw_events(c_there, snap_there, orig, dst))
-            all_raw_events.extend(self.collect_raw_events(c_return, snap_return, orig, dst))
-
-            self.core.save_and_rotate_csv(csv_there, c_there)
-            self.core.save_and_rotate_csv(csv_return, c_return)
-
-        return all_raw_events
-
-    # =====================================================================
-    #      3B. TRYB FULL: BAZA (SANOK) + DZIEDZICZENIE PRZESIADEK
-    # =====================================================================
+        return events_there + events_return
 
     def scan_route_pair_with_cache(
         self,
@@ -446,6 +409,11 @@ class ArgusSentinel:
         shared_seats_map: Dict[Tuple[str, str, str, str], int],
         is_anchor: bool,
     ) -> List[dict]:
+        """
+        Dla relacji bazowych (Sanok) bada dokładną liczbę miejsc i zapisuje w shared_seats_map.
+        Dla odnóg (Krosno, Przemyśl) pobiera tylko ceny (1 zapytanie/dzień) i przepisuje miejsca
+        z głównego autokaru tej samej fali przesiadkowej (Niebylec / Rzeszów).
+        """
         t0 = time.time()
         total_d = len(dates)
         role_tag = "BAZA/MIEJSCA" if is_anchor else "ODNOGA/CENY"
@@ -510,6 +478,7 @@ class ArgusSentinel:
         return events_there + events_return
 
     def write_manifest(self, furthest_date: str, total_days: int):
+        """Generuje data/manifest.json z czasem polskim (Europe/Warsaw) oraz osobnymi znacznikami FULL i LITE."""
         prev_manifest = {}
         if os.path.isfile(MANIFEST_FILE):
             try:
@@ -552,9 +521,18 @@ class ArgusSentinel:
         log_live(f"🕒 Czas rozpoczęcia (PL): {now_ts}")
         log_live("=" * 65)
 
-        log_live("\n🔍 [1/3] Sprawdzanie horyzontu sprzedaży...")
-        furthest_date, total_days = self.get_sales_horizon()
+        log_live("\n🔍 [1/3] Sprawdzanie aktywnego horyzontu sprzedaży...")
+        prev_h = ""
+        if os.path.isfile(HORIZON_FILE):
+            try:
+                with open(HORIZON_FILE, "r", encoding="utf-8") as f:
+                    prev_h = f.read().strip()
+            except Exception:
+                pass
+
+        furthest_date, total_days = self.detect_sales_horizon(prev_h)
         log_live(f"✅ Horyzont: {furthest_date} ({total_days} dni w kalendarzu)")
+        self.check_and_notify_horizon(furthest_date)
 
         dates_to_scan = [
             (date.today() + timedelta(days=i)).strftime("%d.%m.%Y")
@@ -563,16 +541,15 @@ class ArgusSentinel:
 
         log_live(f"\n📡 [2/3] Skanowanie {len(TARGET_ROUTES)} relacji (18 plików CSV)...")
 
-        if self.mode == "lite":
-            all_raw_events = self.run_lite_flat_pool(dates_to_scan)
-        else:
-            anchor_routes = [r for r in TARGET_ROUTES if r[1] == "sanok"]
-            branch_routes = [r for r in TARGET_ROUTES if r[1] != "sanok"]
-            shared_seats_map: Dict[Tuple[str, str, str, str], int] = {}
-            all_raw_events = []
+        anchor_routes = [r for r in TARGET_ROUTES if r[1] == "sanok"]
+        branch_routes = [r for r in TARGET_ROUTES if r[1] != "sanok"]
+        shared_seats_map: Dict[Tuple[str, str, str, str], int] = {}
 
+        all_raw_events = []
+
+        if self.mode == "full":
             log_live("🔹 Etap 2A: Skanowanie bazowych relacji (Sanok) z pomiarem wolnych foteli...")
-            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS_FULL) as executor:
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
                     executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, True): (orig, dst)
                     for orig, dst in anchor_routes
@@ -587,7 +564,7 @@ class ArgusSentinel:
                         log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
             log_live(f"\n🔹 Etap 2B: Skanowanie odnóg przesiadkowych (Krosno/Przemyśl) — zapamiętano {len(shared_seats_map)} fal miejsc...")
-            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS_FULL) as executor:
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
                     executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, False): (orig, dst)
                     for orig, dst in branch_routes
@@ -598,6 +575,20 @@ class ArgusSentinel:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
                         log_live(f"  ✅ [ODNOGA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                    except Exception as e:
+                        log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+        else:
+            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
+                futures = {
+                    executor.submit(self.scan_route_pair, orig, dst, dates_to_scan): (orig, dst)
+                    for orig, dst in TARGET_ROUTES
+                }
+                for fut in as_completed(futures):
+                    orig, dst = futures[fut]
+                    try:
+                        route_events = fut.result()
+                        all_raw_events.extend(route_events)
+                        log_live(f"  ✅ [GOTOWE] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
                         log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
