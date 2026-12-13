@@ -10,6 +10,7 @@ from argus_core import ArgusCore
 
 DATA_DIR = "data"
 WATCHLIST_FILE = os.path.join(DATA_DIR, "watchlist.json")
+WATCHLIST_STATUS_FILE = os.path.join(DATA_DIR, "watchlist_status.json")
 WATCHLIST_HISTORY_FILE = os.path.join(DATA_DIR, "watchlist_history.csv")
 DISCORD_WEBHOOK_URL = (
     os.environ.get("DISCORD_WATCHLIST_WEBHOOK_URL", "").strip()
@@ -32,6 +33,18 @@ HISTORY_HEADERS = [
 
 def get_pl_now_str() -> str:
     return datetime.now(PL_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def write_status_file(now_str: str, checked_count: int, alerts_count: int):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    status = {
+        "last_scan_pl": now_str,
+        "timezone": "Europe/Warsaw",
+        "active_tasks": checked_count,
+        "alerts_sent": alerts_count,
+    }
+    with open(WATCHLIST_STATUS_FILE, "w", encoding="utf-8") as f:
+        json.dump(status, f, ensure_ascii=False, indent=2)
 
 
 def send_discord_watch_alerts(messages: list):
@@ -77,7 +90,6 @@ def query_custom_day_with_seats(
     date_str: str,
     target_hours: set,
 ) -> dict:
-    """Pobiera ceny i dokładną liczbę miejsc dla wybranych godzin na dowolnej parze przystanków."""
     there_base, _ = core.query_roundtrip_raw(
         orig_id, orig_name, dest_id, dest_name, date_str, passengers=1
     )
@@ -88,7 +100,6 @@ def query_custom_day_with_seats(
     for dep, info in there_base.items():
         if dep not in target_hours:
             continue
-        # Wyszukiwanie binarne wolnych miejsc (1..max_capacity) dla tego kursu
         low, high, best = 1, core.max_capacity, 1
         while low <= high:
             mid = (low + high) // 2
@@ -107,8 +118,11 @@ def query_custom_day_with_seats(
 
 
 def run_watchlist_scan():
+    now_str = get_pl_now_str()
+
     if not os.path.isfile(WATCHLIST_FILE):
         print("ℹ️ Brak pliku data/watchlist.json — pomijam skan snajpera.", flush=True)
+        write_status_file(now_str, 0, 0)
         return
 
     try:
@@ -121,10 +135,10 @@ def run_watchlist_scan():
 
     if not watchlist:
         print("ℹ️ Lista obserwowanych (watchlist.json) jest pusta.", flush=True)
+        write_status_file(now_str, 0, 0)
         return
 
     today = date.today()
-    now_str = get_pl_now_str()
     core = ArgusCore(max_capacity=70, data_dir=DATA_DIR)
 
     grouped_queries = {}
@@ -146,6 +160,7 @@ def run_watchlist_scan():
     if not active_items:
         with open(WATCHLIST_FILE, "w", encoding="utf-8") as f:
             json.dump([], f, ensure_ascii=False, indent=2)
+        write_status_file(now_str, 0, 0)
         print("ℹ️ Wszystkie obserwowane kursy już minęły — wyczyszczono listę.", flush=True)
         return
 
@@ -225,6 +240,8 @@ def run_watchlist_scan():
 
     with open(WATCHLIST_FILE, "w", encoding="utf-8") as f:
         json.dump(active_items, f, ensure_ascii=False, indent=2)
+
+    write_status_file(now_str, len(active_items), len(alerts))
 
     if alerts:
         send_discord_watch_alerts(alerts)
