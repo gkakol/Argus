@@ -29,6 +29,7 @@ PARALLEL_WORKERS = 2
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
+CIRCUIT_BREAKER_THRESHOLD = 6  # Liczba błędów z rzędu na starcie, po której przerywamy cykl (np. awaria 502 Neobusa)
 
 SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
@@ -79,6 +80,32 @@ class ArgusSentinel:
         else:
             self.core = ArgusCore(max_capacity=MAX_CAPACITY, data_dir=DATA_DIR)
         os.makedirs(DATA_DIR, exist_ok=True)
+        self._cb_lock = threading.Lock()
+        self._consecutive_errors = 0
+        self._total_ok_days = 0
+        self._abort_scan = False
+        self._abort_reason = ""
+
+    def _record_probe_result(self, status: str):
+        """Monitoruje stan serwera Neobusa — przerywa skan przy globalnej awarii (np. HTTP 502)."""
+        with self._cb_lock:
+            if status in ("OK", "EMPTY"):
+                self._consecutive_errors = 0
+                if status == "OK":
+                    self._total_ok_days += 1
+            else:
+                self._consecutive_errors += 1
+                if (
+                    self._total_ok_days == 0
+                    and self._consecutive_errors >= CIRCUIT_BREAKER_THRESHOLD
+                    and not self._abort_scan
+                ):
+                    self._abort_scan = True
+                    self._abort_reason = status
+                    log_live(
+                        f"\n🛑 [CIRCUIT BREAKER] Wykryto {self._consecutive_errors} błędów z rzędu na starcie "
+                        f"({status}) — serwer Neobusa jest chwilowo niedostępny. Przerywam skanowanie, aby oszczędzić czas!"
+                    )
 
     @staticmethod
     def format_date_with_weekday(date_str: str) -> str:
@@ -92,11 +119,11 @@ class ArgusSentinel:
     #                  1. RADAR HORYZONTU SPRZEDAŻY
     # =====================================================================
 
-    def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int]:
+    def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int, bool]:
         """
-        Wykrywa najdalszy dostępny dzień sprzedaży.
-        Jeśli plik horizon_boundary.txt zawiera ważną przyszłą datę,
-        nigdy nie zaniża horyzontu przy chwilowym timeoucie API.
+        Zwraca (furthest_date_str, total_days, server_available).
+        Jeśli serwer zwraca błąd przy pierwszym teście połączenia (np. HTTP 502),
+        zachowuje datę z pliku horizon_boundary.txt i sygnalizuje brak dostępności API.
         """
         today = date.today()
         prev_dt = None
@@ -119,15 +146,34 @@ class ArgusSentinel:
             passengers=1,
         )
 
-        # Jeśli API przycięło zapytanie (None) i mamy zapisany horyzont w pliku — zachowujemy go
-        if t_base is None and r_base is None and prev_dt is not None:
-            total_days = max(1, (prev_dt - today).days + 1)
-            return prev_dt.strftime("%d.%m.%Y"), total_days
+        if t_base is None and r_base is None:
+            # Szybki test na jutro — sprawdzamy czy to awaria całego API Neobusa
+            tomorrow_str = (today + timedelta(days=1)).strftime("%d.%m.%Y")
+            t_tom, r_tom = self.core.query_roundtrip_raw(
+                self.core.resolve_stop("warszawa")["id"],
+                self.core.resolve_stop("warszawa")["name"],
+                self.core.resolve_stop("sanok")["id"],
+                self.core.resolve_stop("sanok")["name"],
+                tomorrow_str,
+                passengers=1,
+            )
+            if t_tom is None and r_tom is None:
+                err_code = getattr(self.core, "last_error", "API_UNAVAILABLE") or "API_UNAVAILABLE"
+                if prev_dt is not None:
+                    total_days = max(1, (prev_dt - today).days + 1)
+                    return prev_dt.strftime("%d.%m.%Y"), total_days, False
+                return tomorrow_str, 1, False
 
-        if not t_base and not r_base:
             if prev_dt is not None:
                 total_days = max(1, (prev_dt - today).days + 1)
-                return prev_dt.strftime("%d.%m.%Y"), total_days
+                return prev_dt.strftime("%d.%m.%Y"), total_days, True
+
+            low_days = 1
+            high_days = max(1, (anchor - today).days)
+        elif not t_base and not r_base:
+            if prev_dt is not None:
+                total_days = max(1, (prev_dt - today).days + 1)
+                return prev_dt.strftime("%d.%m.%Y"), total_days, True
             low_days = 1
             high_days = max(1, (anchor - today).days)
         else:
@@ -178,7 +224,7 @@ class ArgusSentinel:
             last_valid_day = prev_dt
 
         total_days = max(1, (last_valid_day - today).days + 1)
-        return last_valid_day.strftime("%d.%m.%Y"), total_days
+        return last_valid_day.strftime("%d.%m.%Y"), total_days, True
 
     def check_and_notify_horizon(self, new_furthest: str):
         if not new_furthest:
@@ -375,6 +421,9 @@ class ArgusSentinel:
         dest: str,
         dates: List[str],
     ) -> List[dict]:
+        if self._abort_scan:
+            return []
+
         t0 = time.time()
         total_d = len(dates)
         route_tag = f"{origin.upper()} <-> {dest.upper()}"
@@ -394,9 +443,13 @@ class ArgusSentinel:
         error_counts: Dict[str, int] = defaultdict(int)
 
         for idx, d in enumerate(dates, start=1):
+            if self._abort_scan:
+                break
+
             time.sleep(0.12)
             if self.mode == "lite" and hasattr(self.core, "fetch_roundtrip_day_with_status"):
                 t_courses, r_courses, st = self.core.fetch_roundtrip_day_with_status(origin, dest, d)
+                self._record_probe_result(st)
                 if st == "OK":
                     days_ok += 1
                 elif st == "EMPTY":
@@ -409,8 +462,10 @@ class ArgusSentinel:
                 )
                 if t_courses or r_courses:
                     days_ok += 1
+                    self._record_probe_result("OK")
                 else:
                     days_empty += 1
+                    self._record_probe_result("EMPTY")
 
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
@@ -422,6 +477,9 @@ class ArgusSentinel:
                     f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
                     f"Kursy: {len(collected_there) + len(collected_return)} (dni OK: {days_ok}, puste: {days_empty}){err_txt} | {elapsed_r:.1f}s"
                 )
+
+        if self._abort_scan and not collected_there and not collected_return:
+            return []
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
@@ -439,6 +497,9 @@ class ArgusSentinel:
         shared_seats_map: Dict[Tuple[str, str, str, str], int],
         is_anchor: bool,
     ) -> List[dict]:
+        if self._abort_scan:
+            return []
+
         t0 = time.time()
         total_d = len(dates)
         role_tag = "BAZA/MIEJSCA" if is_anchor else "ODNOGA/CENY"
@@ -454,14 +515,26 @@ class ArgusSentinel:
 
         collected_there: List[Departure] = []
         collected_return: List[Departure] = []
+        days_ok = 0
+        days_empty = 0
 
         step_log = 5 if is_anchor else 15
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.15)
+            if self._abort_scan:
+                break
+
+            time.sleep(0.12)
             t_courses, r_courses = self.core.fetch_roundtrip_day(
                 origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
             )
+
+            if t_courses or r_courses:
+                days_ok += 1
+                self._record_probe_result("OK")
+            else:
+                days_empty += 1
+                self._record_probe_result("EMPTY")
 
             for c in t_courses:
                 key = (origin.upper(), "FROM_HUB", c.date, c.departure_time)
@@ -491,8 +564,11 @@ class ArgusSentinel:
                     sample_info = f" | np. {sample_c.departure_time}: {sample_c.price:.2f}zł ({s_txt})"
                 log_live(
                     f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
-                    f"Kursy: {len(collected_there) + len(collected_return)}{sample_info} | {elapsed_r:.1f}s"
+                    f"Kursy: {len(collected_there) + len(collected_return)} (dni OK: {days_ok}, puste: {days_empty}){sample_info} | {elapsed_r:.1f}s"
                 )
+
+        if self._abort_scan and not collected_there and not collected_return:
+            return []
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
@@ -554,7 +630,14 @@ class ArgusSentinel:
             except Exception:
                 pass
 
-        furthest_date, total_days = self.detect_sales_horizon(prev_h)
+        furthest_date, total_days, server_ok = self.detect_sales_horizon(prev_h)
+        if not server_ok:
+            err_info = getattr(self.core, "last_error", "HTTP_502/TIMEOUT") or "HTTP_502/TIMEOUT"
+            log_live(f"⚠️ Serwer Neobusa nie odpowiada ({err_info}). Przerywam cykl, aby nie nadpisywać danych.")
+            elapsed = time.time() - start_time
+            log_live(f"⏱️ Zakończono w czasie: {elapsed:.2f} s")
+            return
+
         log_live(f"✅ Horyzont: {furthest_date} ({total_days} dni w kalendarzu)")
         self.check_and_notify_horizon(furthest_date)
 
@@ -583,24 +666,27 @@ class ArgusSentinel:
                     try:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
-                        log_live(f"  ✅ [BAZA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                        if not self._abort_scan:
+                            log_live(f"  ✅ [BAZA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
                         log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
 
-            log_live(f"\n🔹 Etap 2B: Skanowanie odnóg przesiadkowych (Krosno/Przemyśl) — zapamiętano {len(shared_seats_map)} fal miejsc...")
-            with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
-                futures = {
-                    executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, False): (orig, dst)
-                    for orig, dst in branch_routes
-                }
-                for fut in as_completed(futures):
-                    orig, dst = futures[fut]
-                    try:
-                        route_events = fut.result()
-                        all_raw_events.extend(route_events)
-                        log_live(f"  ✅ [ODNOGA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
-                    except Exception as e:
-                        log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+            if not self._abort_scan:
+                log_live(f"\n🔹 Etap 2B: Skanowanie odnóg przesiadkowych (Krosno/Przemyśl) — zapamiętano {len(shared_seats_map)} fal miejsc...")
+                with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
+                    futures = {
+                        executor.submit(self.scan_route_pair_with_cache, orig, dst, dates_to_scan, shared_seats_map, False): (orig, dst)
+                        for orig, dst in branch_routes
+                    }
+                    for fut in as_completed(futures):
+                        orig, dst = futures[fut]
+                        try:
+                            route_events = fut.result()
+                            all_raw_events.extend(route_events)
+                            if not self._abort_scan:
+                                log_live(f"  ✅ [ODNOGA GOTOWA] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                        except Exception as e:
+                            log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
         else:
             with ThreadPoolExecutor(max_workers=PARALLEL_WORKERS) as executor:
                 futures = {
@@ -612,9 +698,16 @@ class ArgusSentinel:
                     try:
                         route_events = fut.result()
                         all_raw_events.extend(route_events)
-                        log_live(f"  ✅ [GOTOWE] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
+                        if not self._abort_scan:
+                            log_live(f"  ✅ [GOTOWE] {orig.upper()} <-> {dst.upper()} (Wykryte zmiany: {len(route_events)})")
                     except Exception as e:
                         log_live(f"  ❌ Błąd skanowania {orig} <-> {dst}: {e}")
+
+        if self._abort_scan:
+            log_live(f"\n⚠️ Cykl przerwany z powodu awarii serwera Neobusa ({self._abort_reason}). Zapis pominięty.")
+            elapsed = time.time() - start_time
+            log_live(f"⏱️ Zakończono w czasie: {elapsed:.2f} s")
+            return
 
         self.write_manifest(furthest_date, total_days)
 
