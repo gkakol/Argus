@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ARGUS // Radar Połączeń Neobus</title>
+  <link rel="icon" type="image/png" href="argus-logo.png" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
@@ -73,18 +74,17 @@
     }
 
     .brand-left { display: flex; align-items: center; gap: 16px; }
-    .brand-logo {
-      background: #fff;
-      color: #b91c1c;
-      font-weight: 900;
-      font-size: 1.35rem;
-      letter-spacing: 0.5px;
-      padding: 9px 15px;
-      border-radius: 11px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.22);
+    .brand-logo-img {
+      width: 68px;
+      height: 68px;
+      object-fit: contain;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: rgba(11, 14, 20, 0.4);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
       flex-shrink: 0;
     }
-    .brand-title h1 { font-size: 1.3rem; font-weight: 800; letter-spacing: 0.4px; line-height: 1.2; }
+    .brand-title h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.4px; line-height: 1.2; }
     .brand-title p { font-size: 0.84rem; opacity: 0.9; margin-top: 3px; }
 
     .cycle-badge {
@@ -503,7 +503,7 @@
   <header class="hero-banner">
     <div class="hero-top">
       <div class="brand-left">
-        <div class="brand-logo"><span style="color:#0f172a;">NEO</span>BUS</div>
+        <img src="argus-logo.png" alt="ARGUS Radar Połączeń" class="brand-logo-img" />
         <div class="brand-title">
           <h1>ARGUS // RADAR POŁĄCZEŃ</h1>
           <p>Korytarze N1/N2 (Warszawa) &bull; N3 (Wrocław) &bull; N4 (Łódź) | Węzły: Niebylec &amp; Rzeszów</p>
