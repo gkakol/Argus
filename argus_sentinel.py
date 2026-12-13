@@ -31,8 +31,8 @@ SUPER_PROMO_PRICE = 40.00
 TARGET_PROMO_PRICE = 70.00
 
 # Filtry antyspamowe dla alertów miejsc na Discordzie:
-TICKET_RETURN_HORIZON_DAYS = 14     # Powiadamiaj o powrocie biletów (0 -> >0) tylko dla kursów w najbliższych 14 dniach
-LOW_SEATS_HORIZON_DAYS = 21         # Powiadamiaj o końcówce miejsc (<=5) w weekend tylko w najbliższych 21 dniach
+TICKET_RETURN_HORIZON_DAYS = 14     # Powiadamiaj o odblokowaniu wyprzedanego kursu (0 -> >0) w najbliższych 14 dniach
+LOW_SEATS_HORIZON_DAYS = 21         # Powiadamiaj o końcówce miejsc (<=5) w weekend w najbliższych 21 dniach
 
 SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
@@ -92,6 +92,49 @@ class ArgusSentinel:
             return f"{date_str} ({DAYS_PL[dt.weekday()]})"
         except Exception:
             return date_str
+
+    def sanitize_seat_anomalies(
+        self,
+        courses: List[Departure],
+        prev_dict: Dict[Tuple[str, str], dict],
+        route_label: str,
+    ):
+        """
+        Chroni bazy CSV oraz alerty przed nagłym przekłamaniem binary search (np. skok z 42 miejsc na 1).
+        Skok w górę (np. 1 -> 42) jest zawsze akceptowany.
+        """
+        now_pl = get_pl_now()
+        suppressed = 0
+
+        for c in courses:
+            if c.free_seats < 0:
+                continue
+            prev = prev_dict.get((c.date, c.departure_time))
+            if not prev:
+                continue
+
+            prev_seats = prev.get("seats", -1)
+            prev_price = prev.get("price", 0.0)
+            if prev_seats < 0 or c.free_seats >= prev_seats:
+                continue
+
+            drop = prev_seats - c.free_seats
+            price_increased = (prev_price > 0) and (c.price > prev_price + 0.01)
+
+            if prev_seats >= 12 and drop >= 15 and c.free_seats <= 2 and not price_increased:
+                try:
+                    course_dt = datetime.strptime(f"{c.date} {c.departure_time}", "%d.%m.%Y %H:%M").replace(tzinfo=PL_TZ)
+                    hours_to_dep = (course_dt - now_pl).total_seconds() / 3600.0
+                except Exception:
+                    hours_to_dep = 999.0
+
+                if hours_to_dep > 18:
+                    c.free_seats = prev_seats
+                    c.is_sold_out = (prev_seats == 0)
+                    suppressed += 1
+
+        if suppressed > 0:
+            log_live(f"  🛡️ [OCHRONA CSV] {route_label}: odfiltrowano {suppressed} podejrzanych spadków miejsc (np. 40 -> 1).")
 
     # =====================================================================
     #                  1. RADAR HORYZONTU SPRZEDAŻY
@@ -264,7 +307,6 @@ class ArgusSentinel:
             prev_price = prev.get("price", 0.0)
             prev_seats = prev.get("seats", -1)
 
-            # 1. Spadki cen — zawsze istotne
             if prev_price > 0 and c.price < prev_price:
                 ev_type = "SUPER_PROMO" if c.price <= SUPER_PROMO_PRICE else "PRICE_DROP"
                 events.append({
@@ -274,14 +316,12 @@ class ArgusSentinel:
                     "old_seats": prev_seats,
                 })
 
-            # 2. Alerty miejsc — tylko w trybie FULL (gdy c.free_seats >= 0) i w bliskim horyzoncie
             if c.free_seats >= 0 and prev_seats >= 0:
                 try:
                     course_dt = datetime.strptime(c.date, "%d.%m.%Y").date()
                     days_ahead = (course_dt - today).days
                     weekday = course_dt.weekday()
 
-                    # Końcówka miejsc na weekend (Pt/Nd) tylko w najbliższych 21 dniach
                     if days_ahead <= LOW_SEATS_HORIZON_DAYS and weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
                         events.append({
                             **base_info,
@@ -290,7 +330,6 @@ class ArgusSentinel:
                             "old_seats": prev_seats,
                         })
 
-                    # Zwrot biletów: TYLKO gdy autokar był całkowicie wyprzedany (0 msc.) i wróciły miejsca w najbliższych 14 dniach
                     if days_ahead <= TICKET_RETURN_HORIZON_DAYS and prev_seats == 0 and c.free_seats > 0:
                         events.append({
                             **base_info,
@@ -351,11 +390,9 @@ class ArgusSentinel:
         return messages
 
     def send_discord_messages(self, messages: List[str]):
-        """Wysyła wiadomości paczkami do 1900 znaków z obsługą Discord Rate Limit (HTTP 429 retry_after)."""
         if not DISCORD_WEBHOOK_URL or not messages:
             return
 
-        # Pakowanie wiadomości tak, aby nie przekroczyć limitu 2000 znaków Discorda
         batches = []
         current_batch = []
         current_len = 0
@@ -380,7 +417,7 @@ class ArgusSentinel:
                         timeout=10,
                     )
                     if r.status_code in (200, 204):
-                        time.sleep(0.6)  # Bezpieczny odstęp poniżej progu 5 req / 2s Discorda
+                        time.sleep(0.6)
                         break
                     elif r.status_code == 429:
                         retry_after = 1.5
@@ -440,6 +477,9 @@ class ArgusSentinel:
                     f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
                     f"Pobrano łącznie: {len(collected_there) + len(collected_return)} kursów | {elapsed_r:.1f}s"
                 )
+
+        self.sanitize_seat_anomalies(collected_there, snap_there, f"{origin.upper()} -> {dest.upper()}")
+        self.sanitize_seat_anomalies(collected_return, snap_return, f"{dest.upper()} -> {origin.upper()}")
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
@@ -511,6 +551,9 @@ class ArgusSentinel:
                     f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
                     f"Kursy: {len(collected_there) + len(collected_return)}{sample_info} | {elapsed_r:.1f}s"
                 )
+
+        self.sanitize_seat_anomalies(collected_there, snap_there, f"{origin.upper()} -> {dest.upper()}")
+        self.sanitize_seat_anomalies(collected_return, snap_return, f"{dest.upper()} -> {origin.upper()}")
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
         events_return = self.collect_raw_events(collected_return, snap_return, origin, dest)
