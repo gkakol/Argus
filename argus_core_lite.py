@@ -10,7 +10,6 @@ import time
 from typing import Dict, List, Optional, Tuple, Union
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util import Retry
 
 logging.basicConfig(
     level=logging.INFO,
@@ -112,8 +111,8 @@ class Departure:
 
 class ArgusCoreLite:
     """
-    Stabilny i szybki silnik cenowy z pojedynczą inicjalizacją ciasteczka sesji na starcie
-    (bez jednoczesnego uderzania wieloma GET / w tę samą sekundę).
+    Szybki silnik cenowy bez ciężkiego GET / na starcie i bez retry w urllib3.
+    Odpytuje bezpośrednio endpoint AJAX z krótkim timeoutem (4s).
     """
 
     def __init__(self, data_dir: str = "data"):
@@ -122,30 +121,13 @@ class ArgusCoreLite:
         os.makedirs(self.data_dir, exist_ok=True)
         os.makedirs(self.archive_dir, exist_ok=True)
         self._thread_local = threading.local()
-        self._base_cookies = self._init_shared_cookies()
-
-    def _init_shared_cookies(self):
-        """Pobiera ciasteczko sesji dokładnie 1 raz przed uruchomieniem wątków."""
-        s = requests.Session()
-        try:
-            s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=10)
-        except Exception:
-            pass
-        return s.cookies.copy()
 
     def get_session(self) -> requests.Session:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
-            retries = Retry(
-                total=2, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504]
-            )
-            adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=5, pool_maxsize=10
-            )
+            adapter = HTTPAdapter(max_retries=0, pool_connections=4, pool_maxsize=8)
             s.mount("https://", adapter)
             s.mount("http://", adapter)
-            if self._base_cookies:
-                s.cookies.update(self._base_cookies)
             self._thread_local.session = s
         return self._thread_local.session
 
@@ -189,13 +171,14 @@ class ArgusCoreLite:
 
     def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        for _ in range(2):
+        for attempt in range(2):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=8
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=4.0
                 )
                 if r.status_code != 200:
-                    time.sleep(0.1)
+                    if attempt == 0:
+                        time.sleep(0.15)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -204,7 +187,8 @@ class ArgusCoreLite:
                 if isinstance(data, dict):
                     return data
             except Exception:
-                time.sleep(0.1)
+                if attempt == 0:
+                    time.sleep(0.15)
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
@@ -368,7 +352,7 @@ class ArgusCoreLite:
             arch_file = os.path.join(self.archive_dir, f"arch_{os.path.basename(csv_file)}")
             file_exists = os.path.isfile(arch_file)
             with open(arch_file, "a", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
+                writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAME
                 if not file_exists:
                     writer.writeheader()
                 writer.writerows(archive_rows)
