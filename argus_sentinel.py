@@ -25,7 +25,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 3
+PARALLEL_WORKERS = 2
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -389,25 +389,38 @@ class ArgusSentinel:
 
         collected_there: List[Departure] = []
         collected_return: List[Departure] = []
+        days_ok = 0
+        days_empty = 0
+        error_counts: Dict[str, int] = defaultdict(int)
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.15)
-            if self.mode == "lite":
-                t_courses, r_courses = self.core.fetch_roundtrip_day(
-                    origin, dest, d, prev_snapshot=combined_prev
-                )
+            time.sleep(0.12)
+            if self.mode == "lite" and hasattr(self.core, "fetch_roundtrip_day_with_status"):
+                t_courses, r_courses, st = self.core.fetch_roundtrip_day_with_status(origin, dest, d)
+                if st == "OK":
+                    days_ok += 1
+                elif st == "EMPTY":
+                    days_empty += 1
+                else:
+                    error_counts[st] += 1
             else:
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
                     origin, dest, d, check_seats=True, prev_snapshot=combined_prev
                 )
+                if t_courses or r_courses:
+                    days_ok += 1
+                else:
+                    days_empty += 1
+
             collected_there.extend(t_courses)
             collected_return.extend(r_courses)
 
             if idx == 1 or idx % 10 == 0 or idx == total_d:
                 elapsed_r = time.time() - t0
+                err_txt = f" | Błędy: {dict(error_counts)}" if error_counts else ""
                 log_live(
                     f"     ⏳ {route_tag} | Dzień {idx}/{total_d} ({d}) | "
-                    f"Pobrano łącznie: {len(collected_there) + len(collected_return)} kursów | {elapsed_r:.1f}s"
+                    f"Kursy: {len(collected_there) + len(collected_return)} (dni OK: {days_ok}, puste: {days_empty}){err_txt} | {elapsed_r:.1f}s"
                 )
 
         events_there = self.collect_raw_events(collected_there, snap_there, origin, dest)
