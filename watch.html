@@ -32,7 +32,6 @@
     body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
     .container { max-width: 1280px; margin: 0 auto; }
 
-    /* Top Header */
     .topbar {
       background: linear-gradient(90deg, #b91c1c 0%, #881313 100%);
       border-radius: 12px;
@@ -62,7 +61,6 @@
     .btn-top.white { background: #fff; color: #111; border-color: #fff; }
     .btn-top.green { background: #166534; border-color: #22c55e; }
 
-    /* Layout */
     .grid { display: grid; grid-template-columns: 370px 1fr; gap: 18px; align-items: start; }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
 
@@ -80,7 +78,6 @@
       padding: 4px 10px; border-radius: 999px;
     }
 
-    /* Form */
     .field { margin-bottom: 13px; }
     .field label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
     select, input[type="date"], input[type="text"], input[type="number"] {
@@ -117,7 +114,6 @@
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* Watchlist cards */
     .watch-list { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
     .watch-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
@@ -140,7 +136,6 @@
     }
     .btn-del:hover { background: var(--accent); color: #fff; }
 
-    /* Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
       align-items: center; justify-content: center; z-index: 1000; padding: 16px;
@@ -177,7 +172,6 @@
     </div>
 
     <div class="grid">
-      <!-- Lewy panel: Konfigurator -->
       <div class="panel">
         <div class="panel-header">
           <h2 class="panel-title">1. Skonfiguruj cel</h2>
@@ -230,7 +224,6 @@
         <button type="button" class="btn-primary" id="btnSubmit">🎯 Dodaj do obserwowanych</button>
       </div>
 
-      <!-- Prawy panel: Lista obserwowanych -->
       <div class="panel">
         <div class="panel-header">
           <div>
@@ -249,7 +242,6 @@
     </div>
   </div>
 
-  <!-- Modal Token GitHub -->
   <div class="modal-backdrop" id="tokenModal">
     <div class="modal" style="max-width:480px;">
       <h3>🔑 Konfiguracja GitHub API</h3>
@@ -275,7 +267,6 @@
     </div>
   </div>
 
-  <!-- Modal Historia Ceny i Miejsc -->
   <div class="modal-backdrop" id="historyModal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -313,7 +304,6 @@
     function openModal(id) { document.getElementById(id).style.display = "flex"; }
     function closeModal(id) { document.getElementById(id).style.display = "none"; }
 
-    // Autodetekcja repozytorium z adresu GitHub Pages (np. https://user.github.io/Argus/)
     function detectDefaultRepo() {
       const saved = localStorage.getItem("argus_gh_repo");
       if (saved) return saved;
@@ -334,7 +324,6 @@
       };
     }
 
-    // Motyw ciemny / jasny
     document.getElementById("btnTheme").onclick = () => {
       const root = document.documentElement;
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -359,7 +348,6 @@
       loadWatchlistFromApi();
     };
 
-    // Ładowanie przystanków
     async function initStops() {
       try {
         const r = await fetch("data/stops.json?t=" + Date.now());
@@ -404,7 +392,6 @@
       updateScheduleSuggestions();
     };
 
-    // Podpowiedzi godzin z historii oraz znanych rozkładów
     function updateScheduleSuggestions() {
       const orig = document.getElementById("selOrigin").value;
       const dest = document.getElementById("selDest").value;
@@ -413,13 +400,11 @@
       box.innerHTML = "";
 
       const timesSet = new Set();
-      // 1. Z historii watchlist_history.csv dla tej trasy
       for (const row of HISTORY_ROWS) {
         if (row.origin_key === orig && row.dest_key === dest && row.time) {
           timesSet.add(row.time);
         }
       }
-      // 2. Z aktualnej watchlisty
       for (const item of WATCHLIST) {
         if (item.origin_key === orig && item.dest_key === dest && item.time) {
           timesSet.add(item.time);
@@ -460,16 +445,13 @@
       showToast(`Wybrano godzinę: ${val}`);
     };
 
-    // Parsowanie CSV historii
     async function loadHistoryCsv() {
       try {
         const r = await fetch("data/watchlist_history.csv?t=" + Date.now());
         if (!r.ok) return;
         const txt = await r.text();
-        const lines = txt.trim().split("
-");
+        const lines = txt.trim().split("\n");
         if (lines.length < 2) return;
-        const headers = lines[0].split(",");
         HISTORY_ROWS = lines.slice(1).map(line => {
           const cols = line.split(",");
           return {
@@ -487,7 +469,6 @@
       } catch (e) {}
     }
 
-    // Pobieranie watchlist.json (z GitHub API jeśli jest token, lub statycznie)
     async function loadWatchlistFromApi() {
       const cfg = getGhConfig();
       if (cfg.token && cfg.repo) {
@@ -502,8 +483,7 @@
           if (r.ok) {
             const meta = await r.json();
             WATCHLIST_SHA = meta.sha;
-            const decoded = decodeURIComponent(escape(atob(meta.content.replace(/
-/g, ""))));
+            const decoded = decodeURIComponent(escape(atob(meta.content.replace(/\n/g, ""))));
             WATCHLIST = JSON.parse(decoded);
             renderWatchlist();
             updateScheduleSuggestions();
@@ -520,7 +500,6 @@
       updateScheduleSuggestions();
     }
 
-    // Zapis watchlist.json przez GitHub API
     async function saveWatchlistToApi(commitMsg) {
       const cfg = getGhConfig();
       if (!cfg.token || !cfg.repo) {
@@ -530,7 +509,6 @@
       }
 
       const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json`;
-      // Odśwież aktualne SHA przed zapisem, aby uniknąć konfliktu 409
       try {
         const getR = await fetch(`${url}?ref=${cfg.branch}&t=${Date.now()}`, {
           headers: { "Authorization": `Bearer ${cfg.token}` }
@@ -573,7 +551,6 @@
       return true;
     }
 
-    // Ręczne wyzwolenie szybkiego workflow (watchlist_ping.yml)
     async function triggerWatchlistWorkflow() {
       const cfg = getGhConfig();
       if (!cfg.token || !cfg.repo) {
@@ -599,7 +576,6 @@
 
     document.getElementById("btnTriggerScan").onclick = triggerWatchlistWorkflow;
 
-    // Dodawanie kursu (z blokadą duplikatów)
     document.getElementById("btnSubmit").onclick = async () => {
       const origKey = document.getElementById("selOrigin").value;
       const destKey = document.getElementById("selDest").value;
@@ -738,7 +714,6 @@
         return;
       }
 
-      // Sortowanie chronologiczne
       const sorted = [...WATCHLIST].sort((a, b) => {
         const ka = `${a.date_iso || a.date} ${a.time}`;
         const kb = `${b.date_iso || b.date} ${b.time}`;
