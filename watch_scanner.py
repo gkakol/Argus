@@ -81,7 +81,6 @@ def run_watchlist_scan():
     now_str = get_pl_now_str()
     core = ArgusCore(max_capacity=70, data_dir=DATA_DIR)
 
-    # Grupowanie zapytań po (origin_key, dest_key, date), aby 1 zapytanie obsłużyło kilka godzin tego samego dnia
     grouped_queries = {}
     active_items = []
 
@@ -89,7 +88,7 @@ def run_watchlist_scan():
         try:
             d_kurs = datetime.strptime(item["date"], "%d.%m.%Y").date()
             if d_kurs < today:
-                continue  # Automatyczne czyszczenie przeterminowanych kursów
+                continue
         except Exception:
             pass
         active_items.append(item)
@@ -147,7 +146,6 @@ def run_watchlist_scan():
                     "Wolne miejsca": "B/D" if new_seats < 0 else str(new_seats),
                 })
 
-            # Logika alertów snajpera
             seat_thresh = int(item.get("seat_threshold", 5))
             max_price = item.get("max_price")
 
