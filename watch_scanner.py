@@ -61,6 +61,51 @@ def append_history_if_changed(rows_to_add: list):
         writer.writerows(rows_to_add)
 
 
+def resolve_stop_params(core: ArgusCore, stop_id: str, stop_key: str, stop_name: str) -> tuple:
+    if stop_id and stop_name:
+        return str(stop_id), stop_name
+    st = core.resolve_stop(stop_key)
+    return st["id"], st["name"]
+
+
+def query_custom_day_with_seats(
+    core: ArgusCore,
+    orig_id: str,
+    orig_name: str,
+    dest_id: str,
+    dest_name: str,
+    date_str: str,
+    target_hours: set,
+) -> dict:
+    """Pobiera ceny i dokładną liczbę miejsc dla wybranych godzin na dowolnej parze przystanków."""
+    there_base, _ = core.query_roundtrip_raw(
+        orig_id, orig_name, dest_id, dest_name, date_str, passengers=1
+    )
+    if not there_base:
+        return {}
+
+    result = {}
+    for dep, info in there_base.items():
+        if dep not in target_hours:
+            continue
+        # Wyszukiwanie binarne wolnych miejsc (1..max_capacity) dla tego kursu
+        low, high, best = 1, core.max_capacity, 1
+        while low <= high:
+            mid = (low + high) // 2
+            t_m, _ = core.query_roundtrip_raw(
+                orig_id, orig_name, dest_id, dest_name, date_str, passengers=mid
+            )
+            if t_m is None:
+                break
+            if dep in t_m:
+                best = mid
+                low = mid + 1
+            else:
+                high = mid - 1
+        result[dep] = {"price": info["price"], "seats": best}
+    return result
+
+
 def run_watchlist_scan():
     if not os.path.isfile(WATCHLIST_FILE):
         print("ℹ️ Brak pliku data/watchlist.json — pomijam skan snajpera.", flush=True)
@@ -68,7 +113,8 @@ def run_watchlist_scan():
 
     try:
         with open(WATCHLIST_FILE, "r", encoding="utf-8") as f:
-            watchlist = json.load(f)
+            raw_data = json.load(f)
+            watchlist = raw_data if isinstance(raw_data, list) else raw_data.get("targets", [])
     except Exception as e:
         print(f"⚠️ Błąd odczytu watchlist.json: {e}", flush=True)
         return
@@ -92,7 +138,9 @@ def run_watchlist_scan():
         except Exception:
             pass
         active_items.append(item)
-        q_key = (item["origin_key"], item["dest_key"], item["date"])
+        orig_id, orig_name = resolve_stop_params(core, item.get("origin_id"), item.get("origin_key", ""), item.get("origin_name", ""))
+        dest_id, dest_name = resolve_stop_params(core, item.get("dest_id"), item.get("dest_key", ""), item.get("dest_name", ""))
+        q_key = (orig_id, orig_name, dest_id, dest_name, item["date"])
         grouped_queries.setdefault(q_key, []).append(item)
 
     if not active_items:
@@ -106,29 +154,28 @@ def run_watchlist_scan():
     alerts = []
     history_rows = []
 
-    for (orig_key, dest_key, date_str), items in grouped_queries.items():
+    for (orig_id, orig_name, dest_id, dest_name, date_str), items in grouped_queries.items():
         time.sleep(0.15)
+        target_hours = {it["time"] for it in items}
         try:
-            there_courses, _ = core.fetch_roundtrip_day(
-                orig_key, dest_key, date_str, check_seats=True
+            courses_map = query_custom_day_with_seats(
+                core, orig_id, orig_name, dest_id, dest_name, date_str, target_hours
             )
         except Exception as e:
-            print(f"  ❌ Błąd pobierania {orig_key} -> {dest_key} ({date_str}): {e}", flush=True)
+            print(f"  ❌ Błąd pobierania {orig_name} -> {dest_name} ({date_str}): {e}", flush=True)
             continue
-
-        by_time = {c.departure_time: c for c in there_courses}
 
         for item in items:
             target_t = item["time"]
-            course = by_time.get(target_t)
+            course = courses_map.get(target_t)
             if not course:
-                print(f"  ⚠️ Nie znaleziono kursu {orig_key} -> {dest_key} {date_str} o {target_t}", flush=True)
+                print(f"  ⚠️ Nie znaleziono kursu {orig_name} -> {dest_name} {date_str} o {target_t}", flush=True)
                 continue
 
             old_price = item.get("last_price")
             old_seats = item.get("last_seats")
-            new_price = course.price
-            new_seats = course.free_seats
+            new_price = course["price"]
+            new_seats = course["seats"]
 
             price_changed = (old_price is None) or (abs(new_price - float(old_price)) >= 0.01)
             seats_changed = (old_seats is None) or (new_seats != int(old_seats))
@@ -137,9 +184,9 @@ def run_watchlist_scan():
                 history_rows.append({
                     "ID zadania": item["id"],
                     "Data pomiaru": now_str,
-                    "origin_key": orig_key,
-                    "dest_key": dest_key,
-                    "Trasa": f"{item['origin_name']} -> {item['dest_name']}",
+                    "origin_key": item.get("origin_key", orig_id),
+                    "dest_key": item.get("dest_key", dest_id),
+                    "Trasa": f"{orig_name} -> {dest_name}",
                     "Data kursu": date_str,
                     "Godzina odjazdu": target_t,
                     "Cena (PLN)": f"{new_price:.2f}",
@@ -164,7 +211,7 @@ def run_watchlist_scan():
             if reasons:
                 msg = (
                     f"🎯 **ALERT SNAJPERA** | 📅 `{date_str}` o `{target_t}`\n"
-                    f"🚌 **{item['origin_name']}** ➔ **{item['dest_name']}**\n"
+                    f"🚌 **{orig_name}** ➔ **{dest_name}**\n"
                     + "\n".join(reasons)
                     + f"\n💵 Aktualna cena: **{new_price:.2f} zł** | 💺 Wolne miejsca: **{new_seats}**"
                 )
