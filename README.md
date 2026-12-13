@@ -7,7 +7,7 @@ Zautomatyzowany system monitorowania taryf, dostępności miejsc oraz horyzontu 
 ## 🌐 Panele WWW (GitHub Pages)
 
 * **🔥 [ARGUS // Radar Połączeń](https://gkakol.github.io/Argus/index.html)** — główny panel analityczny: centrum okazji cenowych, tabela wszystkich 18 relacji (korytarze N1/N2 Warszawa, N3 Wrocław, N4 Łódź), tablica fal przesiadkowych (Niebylec / Rzeszów), archiwum przejazdów oraz zdalne wyzwalanie skanów `LITE` i `FULL`.
-* **🎯 [SENTINEL // Centrum Obserwacji (Snajper)](https://gkakol.github.io/Argus/watch.html)** — spersonalizowany snajper tras dla dowolnej pary z 53 przystanków (np. Domaradz ↔ Gliwice): śledzenie wybranych godzin, wykresy historii ceny i wolnych foteli oraz dedykowane alerty Discord.
+* **🎯 [SENTINEL // Centrum Obserwacji (Snajper)](https://gkakol.github.io/Argus/watch.html)** — spersonalizowany snajper tras dla dowolnej pary z 53 przystanków (np. Sanok ↔ Katowice): śledzenie wybranych godzin, wykresy historii ceny i wolnych foteli oraz dedykowane alerty Discord.
 
 ---
 
