@@ -25,10 +25,10 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 4
+PARALLEL_WORKERS = 12
 MAX_CAPACITY = 70
-SUPER_PROMO_PRICE = 35.00
-TARGET_PROMO_PRICE = 50.00
+SUPER_PROMO_PRICE = 40.00
+TARGET_PROMO_PRICE = 70.00
 
 SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
