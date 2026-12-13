@@ -1,0 +1,202 @@
+{
+  "babica_kolonia": {
+    "id": "49",
+    "name": "BABICA Kolonia"
+  },
+  "blizne": {
+    "id": "46",
+    "name": "BLIZNE"
+  },
+  "boguchwala": {
+    "id": "36",
+    "name": "BOGUCHWAŁA ODR"
+  },
+  "brzozow": {
+    "id": "44",
+    "name": "BRZOZÓW Dworzec PKS Plac Grunwaldzki 01"
+  },
+  "busko_zdroj": {
+    "id": "84",
+    "name": "BUSKO- ZDRÓJ MDA ul. Waryńskiego 29"
+  },
+  "domaradz": {
+    "id": "47",
+    "name": "DOMARADZ"
+  },
+  "gliwice": {
+    "id": "123",
+    "name": "GLIWICE Centrum Przesiadkowe ul. Składowa 8a"
+  },
+  "grabownica": {
+    "id": "38",
+    "name": "GRABOWNICA"
+  },
+  "humniska": {
+    "id": "43",
+    "name": "HUMNISKA"
+  },
+  "iwonicz_zdroj": {
+    "id": "21",
+    "name": "IWONICZ Zdrój"
+  },
+  "ilza": {
+    "id": "124",
+    "name": "IŁŻA D.A. ul. Podzamcze 33"
+  },
+  "jaroslaw": {
+    "id": "94",
+    "name": "JAROSŁAW Centr. Przes. PKP"
+  },
+  "katowice": {
+    "id": "73",
+    "name": "KATOWICE D.A. ul. Sądowa 5"
+  },
+  "kielce": {
+    "id": "85",
+    "name": "KIELCE DA ul. Czarnowska 12"
+  },
+  "kolbuszowa": {
+    "id": "23",
+    "name": "KOLBUSZOWA Dw. PKS"
+  },
+  "krakow_balice": {
+    "id": "72",
+    "name": "KRAKÓW Lotnisko Balice"
+  },
+  "krakow": {
+    "id": "71",
+    "name": "KRAKÓW MDA"
+  },
+  "krosno": {
+    "id": "22",
+    "name": "KROSNO D.A.st. 4"
+  },
+  "lesko": {
+    "id": "66",
+    "name": "LESKO D.A. ul. Piłsudskiego 50"
+  },
+  "lutcza": {
+    "id": "48",
+    "name": "LUTCZA skrz."
+  },
+  "medyka": {
+    "id": "96",
+    "name": "MEDYKA Granica"
+  },
+  "miejsce_piastowe": {
+    "id": "37",
+    "name": "MIEJSCE PIASTOWE"
+  },
+  "mielec": {
+    "id": "81",
+    "name": "MIELEC D.A. ul Jagiellończyka"
+  },
+  "niebylec": {
+    "id": "19",
+    "name": "NIEBYLEC"
+  },
+  "nowa_deba": {
+    "id": "25",
+    "name": "NOWA DĘBA"
+  },
+  "opatow": {
+    "id": "35",
+    "name": "OPATÓW D.A. ul. Sienkiewicza 19"
+  },
+  "ostrowiec_sw": {
+    "id": "78",
+    "name": "OSTROWIEC Św. D.A."
+  },
+  "piotrkow_tryb": {
+    "id": "92",
+    "name": "PIOTRKÓW TRYB. DA ul.P.O.W. 12"
+  },
+  "polanczyk": {
+    "id": "62",
+    "name": "POLAŃCZYK"
+  },
+  "polanczyk_skrz": {
+    "id": "63",
+    "name": "POLAŃCZYK skrz."
+  },
+  "polaniec": {
+    "id": "82",
+    "name": "POŁANIEC D.A. (Galeria Połaniecka)"
+  },
+  "przemysl": {
+    "id": "95",
+    "name": "PRZEMYŚL Dw.PKS"
+  },
+  "radom_idalska": {
+    "id": "54",
+    "name": "RADOM Słowackiego/Idalińska"
+  },
+  "radom": {
+    "id": "55",
+    "name": "RADOM Warszawska (rondo)"
+  },
+  "rymanow": {
+    "id": "24",
+    "name": "RYMANÓW Rynek"
+  },
+  "rymanow_zdroj": {
+    "id": "29",
+    "name": "RYMANÓW Zdrój Góra"
+  },
+  "rzeszow": {
+    "id": "76",
+    "name": "RZESZÓW D.A. PKS"
+  },
+  "sanok": {
+    "id": "17",
+    "name": "SANOK D.A. Lipińskiego"
+  },
+  "solina": {
+    "id": "64",
+    "name": "SOLINA"
+  },
+  "stara_wies": {
+    "id": "39",
+    "name": "STARA WIEŚ,"
+  },
+  "staszow": {
+    "id": "83",
+    "name": "STASZÓW Rynek 01/02"
+  },
+  "tarnobrzeg": {
+    "id": "79",
+    "name": "TARNOBRZEG D.A."
+  },
+  "warszawa": {
+    "id": "75",
+    "name": "WARSZAWA Dw. Zach. st.7"
+  },
+  "warszawa_chopin": {
+    "id": "28",
+    "name": "WARSZAWA Lotn. Chopina"
+  },
+  "wroclaw": {
+    "id": "77",
+    "name": "WROCŁAW PKS Polbus"
+  },
+  "zagorz": {
+    "id": "68",
+    "name": "ZAGÓRZ osiedle"
+  },
+  "zarnow": {
+    "id": "115",
+    "name": "ŻARNÓW Pl.Piłsudskiego/Rynek"
+  },
+  "lodz": {
+    "id": "93",
+    "name": "ŁÓDŹ FABRYCZNA WPA"
+  },
+  "lodz_kaliska": {
+    "id": "88",
+    "name": "ŁÓDŹ KALISKA Włókniarzy/Karolewska"
+  },
+  "loniow": {
+    "id": "53",
+    "name": "ŁONIÓW"
+  }
+}
