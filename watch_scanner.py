@@ -31,8 +31,37 @@ HISTORY_HEADERS = [
 ]
 
 
+def get_pl_now() -> datetime:
+    return datetime.now(PL_TZ)
+
+
 def get_pl_now_str() -> str:
-    return datetime.now(PL_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    return get_pl_now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def is_suspicious_seat_drop(prev_seats, new_seats: int, date_str: str, dep_time: str, price_increased: bool) -> bool:
+    """
+    Zwraca True, jeśli spadek liczby miejsc wygląda na błąd wyszukiwania binarnego
+    (np. z ~40 miejsc nagle na 1 miejsce bez zmiany ceny i daleko przed odjazdem).
+    Skok w górę (np. 1 -> 40) jest zawsze akceptowany.
+    """
+    if prev_seats is None or int(prev_seats) < 0 or new_seats < 0:
+        return False
+    prev_s = int(prev_seats)
+    if new_seats >= prev_s:
+        return False
+
+    drop = prev_s - new_seats
+    # Jeśli było >= 12 miejsc, spadło o >= 15 i wylądowało na 0..2 bez wzrostu ceny
+    if prev_s >= 12 and drop >= 15 and new_seats <= 2 and not price_increased:
+        try:
+            course_dt = datetime.strptime(f"{date_str} {dep_time}", "%d.%m.%Y %H:%M").replace(tzinfo=PL_TZ)
+            hours_to_dep = (course_dt - get_pl_now()).total_seconds() / 3600.0
+            if hours_to_dep > 18:
+                return True
+        except Exception:
+            return True
+    return False
 
 
 def write_status_file(now_str: str, checked_count: int, alerts_count: int):
@@ -52,14 +81,29 @@ def send_discord_watch_alerts(messages: list):
         return
     for chunk in [messages[i:i + 5] for i in range(0, len(messages), 5)]:
         body = "\n\n".join(chunk)
-        try:
-            requests.post(
-                DISCORD_WEBHOOK_URL,
-                json={"username": "Argus Snajper 🎯", "content": body},
-                timeout=8,
-            )
-        except Exception as e:
-            print(f"⚠️ [WATCHLIST DISCORD] Błąd wysyłki: {e}", flush=True)
+        for attempt in range(4):
+            try:
+                r = requests.post(
+                    DISCORD_WEBHOOK_URL,
+                    json={"username": "Argus Snajper 🎯", "content": body},
+                    timeout=10,
+                )
+                if r.status_code in (200, 204):
+                    time.sleep(0.6)
+                    break
+                elif r.status_code == 429:
+                    retry_after = 1.5
+                    try:
+                        retry_after = float(r.json().get("retry_after", 1.5)) + 0.25
+                    except Exception:
+                        pass
+                    time.sleep(retry_after)
+                else:
+                    print(f"⚠️ [WATCHLIST DISCORD] Kod odpowiedzi {r.status_code}: {r.text}", flush=True)
+                    break
+            except Exception as e:
+                print(f"⚠️ [WATCHLIST DISCORD] Błąd wysyłki: {e}", flush=True)
+                time.sleep(1.0)
 
 
 def append_history_if_changed(rows_to_add: list):
@@ -90,6 +134,11 @@ def query_custom_day_with_seats(
     date_str: str,
     target_hours: set,
 ) -> dict:
+    """
+    Pobiera ceny i dokładną liczbę miejsc dla wybranych godzin.
+    Jeśli w trakcie binary search wystąpi błąd sieci (t_m is None),
+    zwraca seats = -1 (odczyt niepewny), aby nie zapisać fałszywego '1'.
+    """
     there_base, _ = core.query_roundtrip_raw(
         orig_id, orig_name, dest_id, dest_name, date_str, passengers=1
     )
@@ -100,20 +149,38 @@ def query_custom_day_with_seats(
     for dep, info in there_base.items():
         if dep not in target_hours:
             continue
+
         low, high, best = 1, core.max_capacity, 1
+        aborted = False
         while low <= high:
             mid = (low + high) // 2
             t_m, _ = core.query_roundtrip_raw(
                 orig_id, orig_name, dest_id, dest_name, date_str, passengers=mid
             )
             if t_m is None:
+                aborted = True
                 break
             if dep in t_m:
                 best = mid
                 low = mid + 1
             else:
                 high = mid - 1
-        result[dep] = {"price": info["price"], "seats": best}
+
+        # Dodatkowa weryfikacja, jeśli binary search wskazał 1 miejsce (sprawdzamy dla 2 pasażerów)
+        if not aborted and best == 1:
+            t_check2, _ = core.query_roundtrip_raw(
+                orig_id, orig_name, dest_id, dest_name, date_str, passengers=2
+            )
+            if t_check2 is None:
+                aborted = True
+            elif dep in t_check2:
+                # Skoro dla 2 pasażerów kurs nadal istnieje, wcześniejsze '1' było błędem API
+                aborted = True
+
+        result[dep] = {
+            "price": info["price"],
+            "seats": -1 if aborted else best,
+        }
     return result
 
 
@@ -190,10 +257,24 @@ def run_watchlist_scan():
             old_price = item.get("last_price")
             old_seats = item.get("last_seats")
             new_price = course["price"]
-            new_seats = course["seats"]
+            raw_seats = course["seats"]
+
+            price_increased = (old_price is not None) and (new_price > float(old_price) + 0.01)
+
+            # Zabezpieczenie przed fałszywym spadkiem miejsc (np. 45 -> 1)
+            if raw_seats < 0 or is_suspicious_seat_drop(old_seats, raw_seats, date_str, target_t, price_increased):
+                if raw_seats >= 0:
+                    print(
+                        f"  🛡️ [OCHRONA CSV] Odrzucono podejrzany spadek miejsc dla {orig_name} -> {dest_name} "
+                        f"({date_str} {target_t}): {old_seats} -> {raw_seats} msc. Zachowuję {old_seats}.",
+                        flush=True,
+                    )
+                effective_seats = int(old_seats) if (old_seats is not None and int(old_seats) >= 0) else -1
+            else:
+                effective_seats = raw_seats
 
             price_changed = (old_price is None) or (abs(new_price - float(old_price)) >= 0.01)
-            seats_changed = (old_seats is None) or (new_seats != int(old_seats))
+            seats_changed = (effective_seats >= 0) and (old_seats is None or effective_seats != int(old_seats))
 
             if price_changed or seats_changed:
                 history_rows.append({
@@ -205,7 +286,7 @@ def run_watchlist_scan():
                     "Data kursu": date_str,
                     "Godzina odjazdu": target_t,
                     "Cena (PLN)": f"{new_price:.2f}",
-                    "Wolne miejsca": "B/D" if new_seats < 0 else str(new_seats),
+                    "Wolne miejsca": "B/D" if effective_seats < 0 else str(effective_seats),
                 })
 
             seat_thresh = int(item.get("seat_threshold", 5))
@@ -217,23 +298,25 @@ def run_watchlist_scan():
             elif max_price is not None and new_price <= float(max_price) and (old_price is None or float(old_price) > float(max_price)):
                 reasons.append(f"💰 **OSIĄGNIĘTO PRÓG CENOWY (≤ {float(max_price):.2f} zł):** **{new_price:.2f} zł**")
 
-            if new_seats >= 0 and new_seats <= seat_thresh and (old_seats is None or int(old_seats) > seat_thresh):
-                reasons.append(f"⚠️ **KOŃCÓWKA MIEJSC:** zostało tylko **{new_seats} msc.** (próg ≤ {seat_thresh})")
+            if effective_seats >= 0 and effective_seats <= seat_thresh and (old_seats is None or int(old_seats) > seat_thresh):
+                reasons.append(f"⚠️ **KOŃCÓWKA MIEJSC:** zostało tylko **{effective_seats} msc.** (próg ≤ {seat_thresh})")
 
-            if old_seats is not None and int(old_seats) == 0 and new_seats > 0:
-                reasons.append(f"🎟️ **ZWROT BILETÓW:** kurs znów dostępny (**{new_seats} msc.**)")
+            if old_seats is not None and int(old_seats) == 0 and effective_seats > 0:
+                reasons.append(f"🎟️ **ZWROT BILETÓW:** kurs znów dostępny (**{effective_seats} msc.**)")
 
             if reasons:
+                seats_label = f"**{effective_seats}**" if effective_seats >= 0 else "`B/D`"
                 msg = (
                     f"🎯 **ALERT SNAJPERA** | 📅 `{date_str}` o `{target_t}`\n"
                     f"🚌 **{orig_name}** ➔ **{dest_name}**\n"
                     + "\n".join(reasons)
-                    + f"\n💵 Aktualna cena: **{new_price:.2f} zł** | 💺 Wolne miejsca: **{new_seats}**"
+                    + f"\n💵 Aktualna cena: **{new_price:.2f} zł** | 💺 Wolne miejsca: {seats_label}"
                 )
                 alerts.append(msg)
 
             item["last_price"] = new_price
-            item["last_seats"] = new_seats
+            if effective_seats >= 0:
+                item["last_seats"] = effective_seats
             item["last_checked"] = now_str
 
     append_history_if_changed(history_rows)
