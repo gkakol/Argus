@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SENTINEL // Centrum Obserwacji</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #0b0e14;
@@ -28,41 +28,48 @@
       --muted: #59636e;
       --input-bg: #ffffff;
     }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .container { max-width: 1280px; margin: 0 auto; }
+    .container { max-width: 1320px; margin: 0 auto; }
 
+    /* Top Header */
     .topbar {
-      background: linear-gradient(90deg, #b91c1c 0%, #881313 100%);
-      border-radius: 12px;
-      padding: 14px 20px;
+      background: linear-gradient(135deg, #b91c1c 0%, #881337 100%);
+      border-radius: 14px;
+      padding: 16px 22px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       margin-bottom: 18px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+      box-shadow: 0 10px 25px rgba(185, 28, 28, 0.28);
     }
     .brand { display: flex; align-items: center; gap: 14px; color: #fff; }
     .logo-badge {
-      background: #fff; color: #b91c1c; font-weight: 900;
-      padding: 6px 12px; border-radius: 8px; letter-spacing: 0.5px; font-size: 16px;
+      background: #fff;
+      font-weight: 900;
+      padding: 8px 14px;
+      border-radius: 10px;
+      letter-spacing: 0.5px;
+      font-size: 1.25rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
     }
-    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.5px; }
-    .brand p { margin: 2px 0 0; font-size: 12px; opacity: 0.85; }
+    .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.4px; }
+    .brand p { margin: 2px 0 0; font-size: 0.8rem; opacity: 0.9; }
     .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .btn-top {
       background: rgba(0,0,0,0.28); color: #fff; border: 1px solid rgba(255,255,255,0.25);
-      padding: 8px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+      padding: 8px 13px; border-radius: 10px; cursor: pointer; font-size: 0.84rem; font-weight: 600;
       text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;
     }
     .btn-top:hover { background: rgba(0,0,0,0.45); }
-    .btn-top.white { background: #fff; color: #111; border-color: #fff; }
+    .btn-top.white { background: #fff; color: #b91c1c; border-color: #fff; font-weight: 700; }
     .btn-top.green { background: #166534; border-color: #22c55e; }
 
-    .grid { display: grid; grid-template-columns: 370px 1fr; gap: 18px; align-items: start; }
-    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    /* Layout */
+    .grid { display: grid; grid-template-columns: 390px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
 
     .panel {
       background: var(--panel); border: 1px solid var(--border);
@@ -70,85 +77,95 @@
     }
     .panel-header {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 14px;
+      margin-bottom: 14px; gap: 10px;
     }
-    .panel-title { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+    .panel-title { font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
     .badge-count {
-      background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
-      padding: 4px 10px; border-radius: 999px;
+      background: var(--accent); color: #fff; font-size: 0.78rem; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px; white-space: nowrap;
     }
 
+    /* Form */
     .field { margin-bottom: 13px; }
-    .field label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .field label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
     select, input[type="date"], input[type="text"], input[type="number"] {
       width: 100%; background: var(--input-bg); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px;
+      border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 0.85rem;
     }
     select:focus, input:focus { outline: none; border-color: var(--accent); }
     .btn-swap {
       width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 9px; padding: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
       margin: -4px 0 10px; transition: 0.15s;
     }
     .btn-swap:hover { border-color: var(--accent); }
 
     .chips-box {
-      background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px;
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; min-height: 52px; align-items: center;
     }
     .chip {
       background: var(--card); border: 1px solid var(--border); color: var(--text);
-      padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 6px 11px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: 0.12s;
     }
+    .chip:hover { border-color: var(--accent); }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chip .tag-day { font-size: 0.72rem; color: #f87171; font-family: sans-serif; margin-left: 3px; }
+    .chip.active .tag-day { color: #fecaca; }
+
     .row-inline { display: flex; gap: 8px; margin-top: 8px; }
     .btn-small {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 0 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 8px; padding: 0 14px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
     }
+    .btn-small:hover { border-color: var(--accent); }
     .btn-primary {
-      width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 9px;
-      padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 6px;
+      width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 10px;
+      padding: 12px; font-size: 0.9rem; font-weight: 700; cursor: pointer; margin-top: 6px;
       transition: 0.15s;
     }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
+    /* Watchlist cards */
     .watch-list { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
     .watch-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
       padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
       gap: 12px; transition: 0.15s;
     }
     .watch-card:hover { border-color: #475569; }
-    .wc-route { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
-    .wc-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 5px; }
-    .wc-status { font-size: 12px; font-weight: 600; color: #3fb950; }
+    .wc-route { font-size: 0.92rem; font-weight: 700; margin-bottom: 5px; }
+    .wc-meta { font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 5px; }
+    .wc-status { font-size: 0.8rem; font-weight: 600; color: #3fb950; }
     .wc-status.pending { color: var(--yellow); }
     .wc-actions { display: flex; gap: 8px; flex-shrink: 0; }
     .btn-hist {
       background: rgba(56, 139, 253, 0.14); color: #58a6ff; border: 1px solid rgba(56, 139, 253, 0.35);
-      border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 8px; padding: 7px 11px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
     .btn-del {
       background: rgba(217, 38, 38, 0.14); color: #f87171; border: 1px solid rgba(217, 38, 38, 0.35);
-      border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 8px; padding: 7px 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
     .btn-del:hover { background: var(--accent); color: #fff; }
 
+    /* Modal */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none;
       align-items: center; justify-content: center; z-index: 1000; padding: 16px;
     }
     .modal {
       background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
       max-width: 680px; width: 100%; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
     }
-    .modal h3 { margin: 0 0 8px; font-size: 16px; }
-    .modal p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .modal h3 { margin: 0 0 8px; font-size: 1rem; }
+    .modal p { margin: 0 0 12px; font-size: 0.82rem; color: var(--muted); }
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: #1f2937; color: #fff;
-      border: 1px solid #374151; padding: 11px 16px; border-radius: 9px; font-size: 13px;
+      border: 1px solid #374151; padding: 11px 16px; border-radius: 9px; font-size: 0.84rem;
       display: none; z-index: 2000; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
     }
   </style>
@@ -157,10 +174,10 @@
   <div class="container">
     <div class="topbar">
       <div class="brand">
-        <div class="logo-badge">NEOBUS</div>
+        <div class="logo-badge"><span style="color:#0f172a;">NEO</span><span style="color:#b91c1c;">BUS</span></div>
         <div>
           <h1>SENTINEL // CENTRUM OBSERWACJI</h1>
-          <p>Snajper cenowy, zajętość foteli & dedykowane alerty Discord</p>
+          <p>Snajper cenowy, zajętość foteli &amp; alerty Discord (N1, N2, N3, N4)</p>
         </div>
       </div>
       <div class="top-actions">
@@ -172,6 +189,7 @@
     </div>
 
     <div class="grid">
+      <!-- Lewy panel: Konfigurator -->
       <div class="panel">
         <div class="panel-header">
           <h2 class="panel-title">1. Skonfiguruj cel</h2>
@@ -179,38 +197,42 @@
 
         <div class="field">
           <label>Skąd (Odjazd)</label>
-          <select id="selOrigin"></select>
+          <select id="selFrom">
+            <option value="">-- Wybierz przystanek początkowy --</option>
+          </select>
         </div>
 
         <button type="button" class="btn-swap" id="btnSwap">⇄ Odwróć kierunek</button>
 
         <div class="field">
           <label>Dokąd (Przyjazd)</label>
-          <select id="selDest"></select>
+          <select id="selTo">
+            <option value="">-- Wybierz przystanek docelowy --</option>
+          </select>
         </div>
 
         <div class="field">
           <label>Data kursu</label>
-          <input type="date" id="inpDate" />
+          <input type="date" id="selDate" />
         </div>
 
         <div class="field">
           <label>
-            <span>Godziny odjazdu (z historii / rozkładu)</span>
-            <span style="font-weight:400;">kliknij, aby wybrać</span>
+            <span>Godziny odjazdu (z rozkładu)</span>
+            <span style="font-weight:400;">kliknij, aby wybrać (można kilka)</span>
           </label>
-          <div class="chips-box" id="scheduleChips">
-            <span style="font-size:12px;color:var(--muted);">Wybierz przystanki i datę...</span>
+          <div class="chips-box" id="slotsContainer">
+            <span style="font-size:0.8rem;color:var(--muted);width:100%;text-align:center;">Wybierz przystanek odjazdu i docelowy...</span>
           </div>
           <div class="row-inline">
-            <input type="text" id="inpCustomTime" placeholder="Inna godzina (np. 14:15)" maxlength="5" />
-            <button type="button" class="btn-small" id="btnAddCustomTime">Dodaj</button>
+            <input type="text" id="customHour" placeholder="Inna godzina (np. 14:15)" maxlength="5" />
+            <button type="button" class="btn-small" id="btnAddCustomHour">Dodaj</button>
           </div>
         </div>
 
         <div class="field">
           <label>Próg alertu miejsc (fotele ≤)</label>
-          <input type="number" id="inpSeatThreshold" value="5" min="1" max="70" />
+          <input type="number" id="selThreshold" value="5" min="1" max="70" />
         </div>
 
         <div class="field">
@@ -218,35 +240,37 @@
             <span>Maksymalna pożądana cena (zł ≤)</span>
             <span style="font-weight:400;">(opcjonalnie)</span>
           </label>
-          <input type="number" id="inpMaxPrice" placeholder="Np. 60 (puste = każdy spadek)" min="1" max="500" step="1" />
+          <input type="number" id="selPriceThreshold" placeholder="Np. 60 (puste = każdy spadek)" min="1" max="500" step="0.5" />
         </div>
 
-        <button type="button" class="btn-primary" id="btnSubmit">🎯 Dodaj do obserwowanych</button>
+        <button type="button" class="btn-primary" id="btnAddTarget">🎯 Dodaj do obserwowanych</button>
       </div>
 
+      <!-- Prawy panel: Lista obserwowanych -->
       <div class="panel">
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Aktywnie obserwowane kursy</h2>
-            <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+            <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">
               Posortowane chronologicznie od najbliższego terminu. Wysyłają alert na Discord w razie spadku ceny lub małej liczby foteli.
             </div>
           </div>
-          <span class="badge-count" id="badgeCount">0 zadań</span>
+          <span class="badge-count" id="targetCount">0 zadań</span>
         </div>
 
-        <div class="watch-list" id="watchList">
-          <div style="color:var(--muted);font-size:13px;">Ładowanie listy obserwowanych...</div>
+        <div class="watch-list" id="targetsList">
+          <div style="color:var(--muted);font-size:0.85rem;padding:12px;">Wczytywanie listy z repozytorium...</div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Modal Token GitHub -->
   <div class="modal-backdrop" id="tokenModal">
     <div class="modal" style="max-width:480px;">
       <h3>🔑 Konfiguracja GitHub API</h3>
       <p>
-        Podaj Fine-grained Personal Access Token (uprawnienie <b>Contents: Read and write</b> oraz <b>Actions: Read and write</b>), aby zapisywać obserwowane trasy prosto ze strony.
+        Podaj Fine-grained Personal Access Token (uprawnienia: <b>Contents: Read and write</b> oraz <b>Actions: Read and write</b>), aby zapisywać obserwowane trasy prosto ze strony.
       </p>
       <div class="field">
         <label>Właściciel / Repozytorium (np. user/Argus)</label>
@@ -267,6 +291,7 @@
     </div>
   </div>
 
+  <!-- Modal Historia Ceny i Miejsc -->
   <div class="modal-backdrop" id="historyModal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -283,14 +308,222 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    let STOPS = {};
     let WATCHLIST = [];
     let WATCHLIST_SHA = null;
     let HISTORY_ROWS = [];
-    let selectedTime = "";
+    let selectedHours = new Set();
     let histChartInstance = null;
 
-    const DAYS_SHORT = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
+    // Pełna lista przystanków z ID Neobusa
+    const STATIONS = [
+      { id: "49", key: "babica_kolonia", name: "BABICA Kolonia" },
+      { id: "46", key: "blizne", name: "BLIZNE" },
+      { id: "36", key: "boguchwala", name: "BOGUCHWAŁA ODR" },
+      { id: "44", key: "brzozow", name: "BRZOZÓW Dworzec PKS Plac Grunwaldzki 01" },
+      { id: "84", key: "busko_zdroj", name: "BUSKO- ZDRÓJ MDA ul. Waryńskiego 29" },
+      { id: "47", key: "domaradz", name: "DOMARADZ" },
+      { id: "123", key: "gliwice", name: "GLIWICE Centrum Przesiadkowe ul. Składowa 8a" },
+      { id: "38", key: "grabownica", name: "GRABOWNICA" },
+      { id: "43", key: "humniska", name: "HUMNISKA" },
+      { id: "21", key: "iwonicz_zdroj", name: "IWONICZ Zdrój" },
+      { id: "124", key: "ilza", name: "IŁŻA D.A. ul. Podzamcze 33" },
+      { id: "94", key: "jaroslaw", name: "JAROSŁAW Centr. Przes. PKP" },
+      { id: "73", key: "katowice", name: "KATOWICE D.A. ul. Sądowa 5" },
+      { id: "85", key: "kielce", name: "KIELCE DA ul. Czarnowska 12" },
+      { id: "23", key: "kolbuszowa", name: "KOLBUSZOWA Dw. PKS" },
+      { id: "72", key: "krakow_balice", name: "KRAKÓW Lotnisko Balice" },
+      { id: "71", key: "krakow", name: "KRAKÓW MDA" },
+      { id: "22", key: "krosno", name: "KROSNO D.A.st. 4" },
+      { id: "66", key: "lesko", name: "LESKO D.A. ul. Piłsudskiego 50" },
+      { id: "48", key: "lutcza", name: "LUTCZA skrz." },
+      { id: "96", key: "medyka", name: "MEDYKA Granica" },
+      { id: "37", key: "miejsce_piastowe", name: "MIEJSCE PIASTOWE" },
+      { id: "81", key: "mielec", name: "MIELEC D.A. ul Jagiellończyka" },
+      { id: "19", key: "niebylec", name: "NIEBYLEC" },
+      { id: "25", key: "nowa_deba", name: "NOWA DĘBA" },
+      { id: "35", key: "opatow", name: "OPATÓW D.A. ul. Sienkiewicza 19" },
+      { id: "78", key: "ostrowiec_sw", name: "OSTROWIEC Św. D.A." },
+      { id: "92", key: "piotrkow_tryb", name: "PIOTRKÓW TRYB. DA ul.P.O.W. 12" },
+      { id: "62", key: "polanczyk", name: "POLAŃCZYK" },
+      { id: "63", key: "polanczyk_skrz", name: "POLAŃCZYK skrz." },
+      { id: "82", key: "polaniec", name: "POŁANIEC D.A. (Galeria Połaniecka)" },
+      { id: "95", key: "przemysl", name: "PRZEMYŚL Dw.PKS" },
+      { id: "54", key: "radom_idalska", name: "RADOM Słowackiego/Idalińska" },
+      { id: "55", key: "radom", name: "RADOM Warszawska (rondo)" },
+      { id: "24", key: "rymanow", name: "RYMANÓW Rynek" },
+      { id: "29", key: "rymanow_zdroj", name: "RYMANÓW Zdrój Góra" },
+      { id: "40", key: "rymanow_zdroj_pks", name: "RYMANÓW Zdrój pocz.PKS" },
+      { id: "76", key: "rzeszow", name: "RZESZÓW D.A. PKS" },
+      { id: "17", key: "sanok", name: "SANOK D.A. Lipińskiego" },
+      { id: "41", key: "sanok_alfa", name: "SANOK ul. Dmowskiego/Staszica ALFA" },
+      { id: "42", key: "sanok_krakowska", name: "SANOK ul. Krakowska , Dąbrówka" },
+      { id: "64", key: "solina", name: "SOLINA" },
+      { id: "39", key: "stara_wies", name: "STARA WIEŚ," },
+      { id: "83", key: "staszow", name: "STASZÓW Rynek 01/02" },
+      { id: "79", key: "tarnobrzeg", name: "TARNOBRZEG D.A." },
+      { id: "75", key: "warszawa", name: "WARSZAWA Dw. Zach. st.7" },
+      { id: "28", key: "warszawa_chopin", name: "WARSZAWA Lotn. Chopina" },
+      { id: "77", key: "wroclaw", name: "WROCŁAW PKS Polbus" },
+      { id: "68", key: "zagorz", name: "ZAGÓRZ osiedle" },
+      { id: "115", key: "zarnow", name: "ŻARNÓW Pl.Piłsudskiego/Rynek" },
+      { id: "93", key: "lodz", name: "ŁÓDŹ FABRYCZNA WPA" },
+      { id: "88", key: "lodz_kaliska", name: "ŁÓDŹ KALISKA Włókniarzy/Karolewska" },
+      { id: "53", key: "loniow", name: "ŁONIÓW" }
+    ];
+
+    // Rozkłady jazdy korytarzy N1/N2, N3, N4
+    const N3_TO_WRO = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "71", "72", "73", "123", "77"],
+      days: ['all', 'all', 'all', 'all', 0],
+      stations: {
+        "62": ["--", "--", "--", "09:00", "--"], "64": ["--", "--", "--", "09:10", "--"],
+        "66": ["--", "--", "--", "09:30", "--"], "68": ["--", "--", "--", "09:40", "--"],
+        "17": ["23:50", "03:00", "06:35", "10:10", "16:20"],
+        "38": ["00:10", "03:20", "07:00", "10:35", "16:45"],
+        "43": ["00:14", "03:24", "07:05", "10:40", "16:50"],
+        "44": ["00:20", "03:32", "07:10", "10:50", "17:00"],
+        "39": ["00:26", "03:36", "07:13", "10:55", "17:06"],
+        "46": ["00:31", "03:41", "07:15", "11:00", "17:11"],
+        "47": ["00:38", "03:48", "07:21", "11:08", "17:18"],
+        "48": ["00:44", "03:54", "07:28", "11:15", "17:24"],
+        "19": ["00:50", "04:00", "07:40", "11:25", "17:30"],
+        "49": ["01:00", "04:10", "07:55", "11:45", "17:40"],
+        "36": ["01:10", "04:20", "08:00", "11:55", "17:50"],
+        "76": ["01:30", "04:40", "08:40", "12:20", "18:20"],
+        "71": ["03:35", "06:55", "10:55", "14:40", "20:35"],
+        "72": ["04:00", "07:20", "11:30", "15:15", "21:00"],
+        "73": ["04:55", "08:30", "12:30", "16:25", "22:00"],
+        "123": ["05:22", "09:00", "13:00", "16:55", "22:27"],
+        "77": ["07:25", "10:55", "15:05", "18:50", "00:20"]
+      }
+    };
+
+    const N3_FROM_WRO = {
+      order: ["77", "123", "73", "72", "71", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: [1, 'all', 'all', 'all', 'all'],
+      stations: {
+        "77": ["03:40", "07:45", "12:00", "15:35", "22:25"],
+        "123": ["05:40", "09:45", "14:00", "17:40", "00:20"],
+        "73": ["06:10", "10:15", "14:30", "18:15", "00:50"],
+        "72": ["07:00", "11:05", "15:20", "19:05", "01:50"],
+        "71": ["07:40", "11:45", "16:15", "19:45", "02:20"],
+        "76": ["09:55", "13:50", "18:40", "21:55", "04:30"],
+        "36": ["10:11", "14:00", "18:48", "22:10", "04:37"],
+        "49": ["10:21", "14:10", "18:58", "22:20", "04:45"],
+        "19": ["10:34", "14:35", "19:20", "22:30", "05:00"],
+        "48": ["10:40", "14:40", "19:25", "22:38", "05:05"],
+        "47": ["10:46", "14:36", "19:26", "22:48", "05:22"],
+        "46": ["10:53", "14:43", "19:33", "22:55", "05:29"],
+        "39": ["10:58", "15:08", "19:38", "23:00", "05:34"],
+        "44": ["11:05", "14:48", "19:42", "23:04", "05:42"],
+        "43": ["11:13", "14:55", "19:50", "23:12", "05:50"],
+        "38": ["11:17", "15:03", "19:54", "23:16", "05:58"],
+        "17": ["11:37", "15:27", "20:14", "23:36", "06:11"],
+        "68": ["--", "--", "--", "--", "06:44"], "66": ["--", "--", "--", "--", "07:14"],
+        "64": ["--", "--", "--", "--", "07:32"], "62": ["--", "--", "--", "--", "07:49"]
+      }
+    };
+
+    const N1_TO_WAW = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "23", "25", "79", "53", "35", "78", "124", "54", "55", "28", "75"],
+      days: ['all', 'all', 'all', 'all', 'all', 'all'],
+      stations: {
+        "62": ["--", "--", "--", "09:00", "--", "--"], "64": ["--", "--", "--", "09:10", "--", "--"],
+        "66": ["--", "--", "--", "09:30", "--", "--"], "68": ["--", "--", "--", "09:40", "--", "--"],
+        "17": ["23:50", "03:00", "06:35", "10:10", "12:20", "16:20"],
+        "38": ["00:10", "03:20", "07:00", "10:35", "12:45", "16:50"],
+        "43": ["00:14", "03:24", "07:05", "10:40", "12:49", "16:54"],
+        "44": ["00:20", "03:32", "07:10", "10:50", "12:55", "17:02"],
+        "39": ["00:26", "03:36", "07:13", "10:55", "13:01", "17:06"],
+        "46": ["00:31", "03:41", "07:15", "11:00", "13:06", "17:11"],
+        "47": ["00:38", "03:48", "07:21", "11:08", "13:13", "17:18"],
+        "48": ["00:44", "03:53", "07:30", "11:15", "13:19", "17:24"],
+        "19": ["00:50", "04:00", "07:40", "11:25", "13:30", "17:30"],
+        "49": ["01:00", "04:10", "07:55", "11:45", "13:40", "17:40"],
+        "36": ["01:10", "04:20", "08:00", "11:55", "13:50", "17:50"],
+        "76": ["01:30", "04:40", "08:40", "12:20", "14:20", "18:20"],
+        "23": ["01:55", "05:10", "09:20", "12:55", "14:50", "18:50"],
+        "25": ["02:15", "05:30", "09:40", "13:15", "15:10", "19:10"],
+        "79": ["--", "--", "--", "--", "--", "--"],
+        "53": ["02:42", "05:56", "10:06", "13:35", "15:35", "19:33"],
+        "35": ["03:05", "06:20", "10:35", "14:10", "16:15", "20:05"],
+        "78": ["03:25", "06:40", "11:00", "14:30", "16:40", "20:25"],
+        "124": ["03:55", "07:16", "11:36", "15:05", "17:05", "--"],
+        "54": ["04:20", "07:40", "12:00", "15:38", "17:40", "21:20"],
+        "55": ["04:35", "07:55", "12:15", "15:42", "18:00", "21:35"],
+        "28": ["06:00", "09:25", "13:45", "17:35", "19:20", "--"],
+        "75": ["06:20", "09:50", "14:10", "18:00", "19:40", "23:20"]
+      }
+    };
+
+    const N1_FROM_WAW = {
+      order: ["75", "28", "55", "54", "124", "78", "35", "53", "79", "25", "23", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: ['all', 'all', 'all', 'all', 'all', 'all'],
+      stations: {
+        "75": ["00:10", "08:15", "13:20", "17:00", "19:00", "20:20"],
+        "28": ["00:20", "08:30", "13:35", "--", "19:10", "20:35"],
+        "55": ["01:20", "09:35", "14:40", "18:10", "20:20", "21:40"],
+        "54": ["01:36", "09:55", "14:55", "18:25", "20:40", "21:55"],
+        "124": ["--", "10:30", "15:30", "18:58", "21:05", "22:25"],
+        "78": ["02:30", "11:15", "16:10", "19:34", "21:40", "23:00"],
+        "35": ["02:50", "11:35", "16:35", "19:54", "21:59", "23:20"],
+        "53": ["03:15", "12:05", "17:04", "20:26", "22:25", "23:45"],
+        "79": ["--", "--", "--", "--", "22:40", "--"],
+        "25": ["03:35", "12:35", "17:35", "20:45", "23:00", "00:05"],
+        "23": ["03:55", "13:00", "17:55", "21:10", "23:20", "00:25"],
+        "76": ["04:30", "13:50", "18:40", "21:55", "23:50", "01:05"],
+        "36": ["04:37", "14:00", "18:48", "22:10", "00:05", "01:15"],
+        "49": ["04:45", "14:10", "18:58", "22:20", "00:15", "01:21"],
+        "19": ["05:00", "14:35", "19:20", "22:30", "00:30", "01:35"],
+        "48": ["05:05", "14:40", "19:25", "22:38", "--", "01:45"],
+        "47": ["05:22", "14:36", "19:26", "22:48", "--", "01:54"],
+        "46": ["05:29", "14:43", "19:33", "22:55", "--", "02:01"],
+        "39": ["05:34", "14:48", "19:38", "23:00", "--", "02:06"],
+        "44": ["05:42", "14:55", "19:42", "23:04", "--", "02:10"],
+        "43": ["05:50", "15:03", "19:50", "23:12", "--", "02:18"],
+        "38": ["05:58", "15:07", "19:54", "23:16", "--", "02:22"],
+        "17": ["06:11", "15:27", "20:14", "23:36", "--", "02:42"],
+        "68": ["06:44", "--", "--", "--", "--", "--"], "66": ["07:14", "--", "--", "--", "--", "--"],
+        "64": ["07:32", "--", "--", "--", "--", "--"], "62": ["07:49", "--", "--", "--", "--", "--"]
+      }
+    };
+
+    const N4_TO_LODZ = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "23", "81", "82", "83", "84", "85", "115", "92", "93", "88"],
+      days: ['all'],
+      stations: {
+        "62": ["09:00"], "64": ["09:10"], "66": ["09:30"], "68": ["09:40"],
+        "17": ["10:10"], "38": ["10:35"], "43": ["10:40"], "44": ["10:50"],
+        "39": ["10:55"], "46": ["11:00"], "47": ["11:08"], "48": ["11:15"],
+        "19": ["11:25"], "49": ["11:45"], "36": ["11:55"], "76": ["12:20"],
+        "23": ["12:55"], "81": ["13:30"], "82": ["14:03"], "83": ["14:25"],
+        "84": ["15:18"], "85": ["16:25"], "115": ["17:20"], "92": ["18:05"],
+        "93": ["18:50"], "88": ["18:50"]
+      }
+    };
+
+    const N4_FROM_LODZ = {
+      order: ["93", "88", "92", "115", "85", "84", "83", "82", "81", "23", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: ['all'],
+      stations: {
+        "93": ["22:15"], "88": ["22:15"], "92": ["23:15"], "115": ["23:55"],
+        "85": ["00:50"], "84": ["01:50"], "83": ["02:35"], "82": ["02:58"],
+        "81": ["03:28"], "23": ["03:57"], "76": ["04:30"], "36": ["04:37"],
+        "49": ["04:45"], "19": ["05:00"], "48": ["05:05"], "47": ["05:22"],
+        "46": ["05:29"], "39": ["05:34"], "44": ["05:42"], "43": ["05:50"],
+        "38": ["05:58"], "17": ["06:11"], "68": ["06:44"], "66": ["07:14"],
+        "64": ["07:32"], "62": ["07:49"]
+      }
+    };
+
+    const ALL_ROUTES = [
+      { name: "N1/N2 Warszawa", to: N1_TO_WAW, from: N1_FROM_WAW },
+      { name: "N3 Wrocław", to: N3_TO_WRO, from: N3_FROM_WRO },
+      { name: "N4 Łódź", to: N4_TO_LODZ, from: N4_FROM_LODZ }
+    ];
+
+    const WAW_STATIONS = ["75", "28"];
+    const LODZ_STATIONS = ["93", "88"];
 
     function showToast(msg, isErr = false) {
       const el = document.getElementById("toast");
@@ -320,7 +553,7 @@
       return {
         repo: localStorage.getItem("argus_gh_repo") || detectDefaultRepo(),
         branch: localStorage.getItem("argus_gh_branch") || "main",
-        token: localStorage.getItem("argus_gh_token") || ""
+        token: localStorage.getItem("argus_gh_token") || localStorage.getItem("sentinel_gh_token") || ""
       };
     }
 
@@ -348,101 +581,168 @@
       loadWatchlistFromApi();
     };
 
-    async function initStops() {
-      try {
-        const r = await fetch("data/stops.json?t=" + Date.now());
-        STOPS = await r.json();
-      } catch (e) {
-        STOPS = {
-          domaradz: { id: "47", name: "DOMARADZ" },
-          gliwice: { id: "123", name: "GLIWICE Centrum Przesiadkowe ul. Składowa 8a" },
-          warszawa: { id: "75", name: "WARSZAWA Dw. Zach. st.7" },
-          sanok: { id: "17", name: "SANOK D.A. Lipińskiego" }
-        };
-      }
+    // Startowo puste pola wyboru Skąd i Dokąd
+    function initStationSelects() {
+      const sorted = [...STATIONS].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+      const sFrom = document.getElementById('selFrom');
+      const sTo = document.getElementById('selTo');
 
-      const entries = Object.entries(STOPS).sort((a, b) => a[1].name.localeCompare(b[1].name, "pl"));
-      const selO = document.getElementById("selOrigin");
-      const selD = document.getElementById("selDest");
-      selO.innerHTML = "";
-      selD.innerHTML = "";
+      sFrom.innerHTML = '<option value="">-- Wybierz przystanek początkowy --</option>';
+      sTo.innerHTML = '<option value="">-- Wybierz przystanek docelowy --</option>';
 
-      for (const [key, val] of entries) {
-        selO.add(new Option(val.name, key));
-        selD.add(new Option(val.name, key));
-      }
-      if (STOPS.domaradz) selO.value = "domaradz";
-      if (STOPS.gliwice) selD.value = "gliwice";
+      sorted.forEach(st => {
+        sFrom.add(new Option(st.name, st.id));
+        sTo.add(new Option(st.name, st.id));
+      });
+
+      sFrom.value = "";
+      sTo.value = "";
 
       const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-      document.getElementById("inpDate").value = tomorrow;
+      document.getElementById("selDate").value = tomorrow;
 
-      selO.onchange = updateScheduleSuggestions;
-      selD.onchange = updateScheduleSuggestions;
-      document.getElementById("inpDate").onchange = updateScheduleSuggestions;
-      updateScheduleSuggestions();
+      sFrom.onchange = updateSchedule;
+      sTo.onchange = updateSchedule;
+      document.getElementById("selDate").onchange = updateSchedule;
     }
 
     document.getElementById("btnSwap").onclick = () => {
-      const selO = document.getElementById("selOrigin");
-      const selD = document.getElementById("selDest");
-      const tmp = selO.value;
-      selO.value = selD.value;
-      selD.value = tmp;
-      updateScheduleSuggestions();
+      const f = document.getElementById('selFrom').value;
+      const t = document.getElementById('selTo').value;
+      document.getElementById('selFrom').value = t;
+      document.getElementById('selTo').value = f;
+      updateSchedule();
     };
 
-    function updateScheduleSuggestions() {
-      const orig = document.getElementById("selOrigin").value;
-      const dest = document.getElementById("selDest").value;
-      const dateIso = document.getElementById("inpDate").value;
-      const box = document.getElementById("scheduleChips");
-      box.innerHTML = "";
+    function updateSchedule() {
+      const f = document.getElementById('selFrom').value;
+      const t = document.getElementById('selTo').value;
+      const dateVal = document.getElementById('selDate').value;
+      const container = document.getElementById('slotsContainer');
+      selectedHours.clear();
 
-      const timesSet = new Set();
-      for (const row of HISTORY_ROWS) {
-        if (row.origin_key === orig && row.dest_key === dest && row.time) {
-          timesSet.add(row.time);
-        }
-      }
-      for (const item of WATCHLIST) {
-        if (item.origin_key === orig && item.dest_key === dest && item.time) {
-          timesSet.add(item.time);
-        }
-      }
-
-      const dayTag = dateIso ? ` (${DAYS_SHORT[new Date(dateIso).getDay()]})` : "";
-      const sortedTimes = Array.from(timesSet).sort();
-
-      if (sortedTimes.length === 0) {
-        box.innerHTML = `<span style="font-size:12px;color:var(--muted);">Brak zapisanego rozkładu dla tej pary — wpisz godzinę poniżej (np. 17:18) i dodaj.</span>`;
+      if (!f || !t) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:var(--muted);width:100%;text-align:center;">Wybierz przystanek odjazdu i docelowy...</span>`;
         return;
       }
 
-      for (const t of sortedTimes) {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "chip" + (selectedTime === t ? " active" : "");
-        chip.textContent = `${t}${dayTag}`;
-        chip.onclick = () => {
-          selectedTime = t;
-          document.getElementById("inpCustomTime").value = t;
-          updateScheduleSuggestions();
-        };
-        box.appendChild(chip);
+      if (f === t) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:#f87171;width:100%;text-align:center;">Przystanek początkowy i docelowy muszą być różne.</span>`;
+        return;
       }
+
+      let dayOfWeek = null;
+      if (dateVal) {
+        const parts = dateVal.split('-');
+        const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+        dayOfWeek = dObj.getDay();
+      }
+
+      const normF = WAW_STATIONS.includes(f) ? "75" : (LODZ_STATIONS.includes(f) ? "93" : f);
+      const normT = WAW_STATIONS.includes(t) ? "75" : (LODZ_STATIONS.includes(t) ? "93" : t);
+
+      let matchedSlots = [];
+
+      ALL_ROUTES.forEach(route => {
+        let idxF = route.to.order.indexOf(normF);
+        let idxT = route.to.order.indexOf(normT);
+        if (idxF !== -1 && idxT !== -1 && idxF < idxT && route.to.stations[f]) {
+          const rawHours = route.to.stations[f];
+          rawHours.forEach((hour, i) => {
+            if (hour === "--") return;
+            const reqDay = route.to.days[i];
+            if (reqDay === 'all') {
+              matchedSlots.push({ hour, tag: '' });
+            } else if (reqDay === 0 && (dayOfWeek === 0 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Nd)' });
+            } else if (reqDay === 1 && (dayOfWeek === 1 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Pn)' });
+            }
+          });
+        }
+
+        let idxF_from = route.from.order.indexOf(normF);
+        let idxT_from = route.from.order.indexOf(normT);
+        if (idxF_from !== -1 && idxT_from !== -1 && idxF_from < idxT_from && route.from.stations[f]) {
+          const rawHours = route.from.stations[f];
+          rawHours.forEach((hour, i) => {
+            if (hour === "--") return;
+            const reqDay = route.from.days[i];
+            if (reqDay === 'all') {
+              matchedSlots.push({ hour, tag: '' });
+            } else if (reqDay === 0 && (dayOfWeek === 0 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Nd)' });
+            } else if (reqDay === 1 && (dayOfWeek === 1 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Pn)' });
+            }
+          });
+        }
+      });
+
+      const uniqueSlots = [];
+      const seen = new Set();
+      matchedSlots.sort((a, b) => a.hour.localeCompare(b.hour));
+
+      matchedSlots.forEach(s => {
+        if (!seen.has(s.hour)) {
+          seen.add(s.hour);
+          uniqueSlots.push(s);
+        }
+      });
+
+      if (!uniqueSlots.length) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:var(--yellow);width:100%;text-align:center;">Brak bezpośrednich kursów w rozkładzie. Możesz wpisać własną godzinę poniżej.</span>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      uniqueSlots.forEach(slot => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.innerHTML = `${slot.hour}${slot.tag ? `<span class="tag-day">${slot.tag}</span>` : ''}`;
+        btn.onclick = () => {
+          if (selectedHours.has(slot.hour)) {
+            selectedHours.delete(slot.hour);
+            btn.classList.remove('active');
+          } else {
+            selectedHours.add(slot.hour);
+            btn.classList.add('active');
+          }
+        };
+        container.appendChild(btn);
+      });
     }
 
-    document.getElementById("btnAddCustomTime").onclick = () => {
-      let val = document.getElementById("inpCustomTime").value.trim().replace(".", ":");
+    document.getElementById("btnAddCustomHour").onclick = () => {
+      const input = document.getElementById('customHour');
+      let val = input.value.trim().replace(".", ":");
       if (!/^\d{1,2}:\d{2}$/.test(val)) {
-        showToast("⚠️ Wpisz poprawną godzinę w formacie HH:MM (np. 14:15)", true);
+        showToast("⚠️ Podaj godzinę w formacie GG:MM (np. 14:15)!", true);
         return;
       }
       if (val.length === 4) val = "0" + val;
-      selectedTime = val;
-      document.getElementById("inpCustomTime").value = val;
-      showToast(`Wybrano godzinę: ${val}`);
+      selectedHours.add(val);
+
+      const container = document.getElementById('slotsContainer');
+      if (container.querySelector('span') && !container.querySelector('button')) {
+        container.innerHTML = '';
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip active';
+      btn.textContent = val;
+      btn.onclick = () => {
+        if (selectedHours.has(val)) {
+          selectedHours.delete(val);
+          btn.classList.remove('active');
+        } else {
+          selectedHours.add(val);
+          btn.classList.add('active');
+        }
+      };
+      container.appendChild(btn);
+      input.value = '';
     };
 
     async function loadHistoryCsv() {
@@ -484,9 +784,9 @@
             const meta = await r.json();
             WATCHLIST_SHA = meta.sha;
             const decoded = decodeURIComponent(escape(atob(meta.content.replace(/\n/g, ""))));
-            WATCHLIST = JSON.parse(decoded);
+            const parsed = JSON.parse(decoded);
+            WATCHLIST = Array.isArray(parsed) ? parsed : (parsed.targets || []);
             renderWatchlist();
-            updateScheduleSuggestions();
             return;
           }
         } catch (e) {}
@@ -494,10 +794,12 @@
 
       try {
         const r = await fetch("data/watchlist.json?t=" + Date.now());
-        if (r.ok) WATCHLIST = await r.json();
+        if (r.ok) {
+          const parsed = await r.json();
+          WATCHLIST = Array.isArray(parsed) ? parsed : (parsed.targets || []);
+        }
       } catch (e) { WATCHLIST = []; }
       renderWatchlist();
-      updateScheduleSuggestions();
     }
 
     async function saveWatchlistToApi(commitMsg) {
@@ -576,73 +878,77 @@
 
     document.getElementById("btnTriggerScan").onclick = triggerWatchlistWorkflow;
 
-    document.getElementById("btnSubmit").onclick = async () => {
-      const origKey = document.getElementById("selOrigin").value;
-      const destKey = document.getElementById("selDest").value;
-      const dateIso = document.getElementById("inpDate").value;
-      let timeVal = document.getElementById("inpCustomTime").value.trim().replace(".", ":") || selectedTime;
-
-      if (origKey === destKey) {
-        showToast("⚠️ Przystanek początkowy i docelowy muszą być różne!", true);
-        return;
-      }
-      if (!dateIso) {
-        showToast("⚠️ Wybierz datę kursu!", true);
-        return;
-      }
-      if (!/^\d{1,2}:\d{2}$/.test(timeVal)) {
-        showToast("⚠️ Wybierz lub wpisz godzinę odjazdu (np. 17:18)!", true);
-        return;
-      }
-      if (timeVal.length === 4) timeVal = "0" + timeVal;
-
-      const [yyyy, mm, dd] = dateIso.split("-");
-      const datePl = `${dd}.${mm}.${yyyy}`;
-      const seatThreshold = parseInt(document.getElementById("inpSeatThreshold").value || "5", 10);
-      const maxPriceRaw = document.getElementById("inpMaxPrice").value.trim();
+    document.getElementById("btnAddTarget").onclick = async () => {
+      const fId = document.getElementById('selFrom').value;
+      const tId = document.getElementById('selTo').value;
+      const dateIso = document.getElementById('selDate').value;
+      const seatThreshold = parseInt(document.getElementById('selThreshold').value || "5", 10);
+      const maxPriceRaw = document.getElementById('selPriceThreshold').value.trim();
       const maxPrice = maxPriceRaw ? parseFloat(maxPriceRaw) : null;
 
-      const taskId = `${origKey}_${destKey}_${yyyy}-${mm}-${dd}_${timeVal.replace(":", "")}`;
-      const existingIdx = WATCHLIST.findIndex(x => x.id === taskId);
+      if (!fId || !tId) { showToast("⚠️ Wybierz przystanek odjazdu i przyjazdu!", true); return; }
+      if (fId === tId) { showToast("⚠️ Przystanek początkowy i docelowy muszą być różne!", true); return; }
+      if (!dateIso) { showToast("⚠️ Wybierz datę kursu!", true); return; }
+      if (!selectedHours.size) { showToast("⚠️ Wybierz przynajmniej jedną godzinę odjazdu!", true); return; }
 
-      const taskObj = {
-        id: taskId,
-        origin_key: origKey,
-        origin_name: STOPS[origKey].name,
-        dest_key: destKey,
-        dest_name: STOPS[destKey].name,
-        date: datePl,
-        date_iso: dateIso,
-        time: timeVal,
-        seat_threshold: seatThreshold,
-        max_price: maxPrice,
-        last_price: existingIdx >= 0 ? WATCHLIST[existingIdx].last_price : null,
-        last_seats: existingIdx >= 0 ? WATCHLIST[existingIdx].last_seats : null,
-        last_checked: existingIdx >= 0 ? WATCHLIST[existingIdx].last_checked : null
-      };
+      const origStation = STATIONS.find(s => s.id === fId);
+      const destStation = STATIONS.find(s => s.id === tId);
+      const [yyyy, mm, dd] = dateIso.split("-");
+      const datePl = `${dd}.${mm}.${yyyy}`;
 
-      if (existingIdx >= 0) {
-        WATCHLIST[existingIdx] = taskObj;
-      } else {
-        WATCHLIST.push(taskObj);
-      }
+      let updatedCount = 0;
+      let addedCount = 0;
 
-      const btn = document.getElementById("btnSubmit");
+      selectedHours.forEach(timeVal => {
+        const taskId = `${origStation.key}_${destStation.key}_${yyyy}-${mm}-${dd}_${timeVal.replace(":", "")}`;
+        const existingIdx = WATCHLIST.findIndex(x => x.id === taskId);
+
+        const taskObj = {
+          id: taskId,
+          origin_id: origStation.id,
+          origin_key: origStation.key,
+          origin_name: origStation.name,
+          dest_id: destStation.id,
+          dest_key: destStation.key,
+          dest_name: destStation.name,
+          date: datePl,
+          date_iso: dateIso,
+          time: timeVal,
+          seat_threshold: seatThreshold,
+          max_price: maxPrice,
+          last_price: existingIdx >= 0 ? WATCHLIST[existingIdx].last_price : null,
+          last_seats: existingIdx >= 0 ? WATCHLIST[existingIdx].last_seats : null,
+          last_checked: existingIdx >= 0 ? WATCHLIST[existingIdx].last_checked : null
+        };
+
+        if (existingIdx >= 0) {
+          WATCHLIST[existingIdx] = taskObj;
+          updatedCount++;
+        } else {
+          WATCHLIST.push(taskObj);
+          addedCount++;
+        }
+      });
+
+      const btn = document.getElementById("btnAddTarget");
       btn.disabled = true;
-      btn.textContent = "⏳ Zapisywanie w GitHub...";
+      btn.innerHTML = "<span>⏳ Zapisywanie w GitHub...</span>";
 
-      const ok = await saveWatchlistToApi(`watch: add/update ${origKey} -> ${destKey} (${datePl} ${timeVal})`);
+      const ok = await saveWatchlistToApi(`watch: ${origStation.name} -> ${destStation.name} (${datePl})`);
       btn.disabled = false;
-      btn.textContent = "🎯 Dodaj do obserwowanych";
+      btn.innerHTML = "<span>🎯 Dodaj do obserwowanych</span>";
 
       if (ok) {
-        showToast(existingIdx >= 0 ? "🔄 Zaktualizowano próg dla istniejącego kursu!" : "✅ Dodano kurs do obserwowanych!");
+        showToast(`✅ Zapisano (dodano: ${addedCount}, zaktualizowano: ${updatedCount})!`);
+        selectedHours.clear();
+        document.getElementById('selPriceThreshold').value = '';
+        updateSchedule();
         renderWatchlist();
-        updateScheduleSuggestions();
       }
     };
 
     async function removeWatchItem(id) {
+      if (!confirm("Czy na pewno usunąć tę obserwację?")) return;
       WATCHLIST = WATCHLIST.filter(x => x.id !== id);
       renderWatchlist();
       const ok = await saveWatchlistToApi(`watch: remove ${id}`);
@@ -706,11 +1012,11 @@
     }
 
     function renderWatchlist() {
-      const container = document.getElementById("watchList");
-      document.getElementById("badgeCount").textContent = `${WATCHLIST.length} zadań`;
+      const container = document.getElementById("targetsList");
+      document.getElementById("targetCount").textContent = `${WATCHLIST.length} zadań`;
 
       if (WATCHLIST.length === 0) {
-        container.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px;">Brak aktywnie obserwowanych kursów. Wybierz trasę po lewej stronie i kliknij „Dodaj do obserwowanych”.</div>`;
+        container.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;padding:24px;text-align:center;">Brak aktywnie obserwowanych kursów. Wybierz trasę po lewej stronie i kliknij „Dodaj do obserwowanych”.</div>`;
         return;
       }
 
@@ -722,7 +1028,7 @@
 
       container.innerHTML = "";
       for (const item of sorted) {
-        const priceAlertTxt = item.max_price ? `Alert ceny: ≤ ${item.max_price} zł` : "Alert ceny: każdy spadek";
+        const priceAlertTxt = item.max_price ? `Alert ceny: ≤ ${Number(item.max_price).toFixed(2)} zł` : "Alert ceny: każdy spadek";
         let statusHtml = `<span class="wc-status pending">Ostatnia cena: Oczekuje na skan bota</span>`;
         if (item.last_price !== null && item.last_price !== undefined) {
           const seatsTxt = (item.last_seats !== null && item.last_seats >= 0) ? ` • Wolne miejsca: ${item.last_seats}` : "";
@@ -734,7 +1040,7 @@
         card.className = "watch-card";
         card.innerHTML = `
           <div>
-            <div class="wc-route">${item.origin_name} → ${item.dest_name}</div>
+            <div class="wc-route">${item.origin_name} ➔ ${item.dest_name}</div>
             <div class="wc-meta">
               <span>📅 <b>${item.date}</b> o <b>${item.time}</b></span>
               <span>• Alert miejsc: ≤ ${item.seat_threshold}</span>
@@ -754,7 +1060,7 @@
     }
 
     (async function boot() {
-      await initStops();
+      initStationSelects();
       await loadHistoryCsv();
       await loadWatchlistFromApi();
     })();
