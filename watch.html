@@ -77,12 +77,34 @@
     }
     .panel-header {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 14px; gap: 10px;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
     }
     .panel-title { font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+    .header-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge-last-scan {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 7px #10b981;
+      display: inline-block;
+    }
     .badge-count {
       background: var(--accent); color: #fff; font-size: 0.78rem; font-weight: 700;
-      padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+      padding: 5px 11px; border-radius: 999px; white-space: nowrap;
     }
 
     /* Form */
@@ -255,7 +277,13 @@
               Posortowane chronologicznie od najbliższego terminu. Wysyłają alert na Discord w razie spadku ceny lub małej liczby foteli.
             </div>
           </div>
-          <span class="badge-count" id="targetCount">0 zadań</span>
+          <div class="header-badges">
+            <span class="badge-last-scan" title="Czas ostatniego skanu Snajpera (strefa czasowa Polska)">
+              <span class="dot-live"></span>
+              <span>Ostatni test (PL): <b id="lastScanTime">Ładowanie...</b></span>
+            </span>
+            <span class="badge-count" id="targetCount">0 zadań</span>
+          </div>
         </div>
 
         <div class="watch-list" id="targetsList">
@@ -314,7 +342,6 @@
     let selectedHours = new Set();
     let histChartInstance = null;
 
-    // Pełna lista przystanków z ID Neobusa
     const STATIONS = [
       { id: "49", key: "babica_kolonia", name: "BABICA Kolonia" },
       { id: "46", key: "blizne", name: "BLIZNE" },
@@ -371,7 +398,6 @@
       { id: "53", key: "loniow", name: "ŁONIÓW" }
     ];
 
-    // Rozkłady jazdy korytarzy N1/N2, N3, N4
     const N3_TO_WRO = {
       order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "71", "72", "73", "123", "77"],
       days: ['all', 'all', 'all', 'all', 0],
@@ -581,7 +607,6 @@
       loadWatchlistFromApi();
     };
 
-    // Startowo puste pola wyboru Skąd i Dokąd
     function initStationSelects() {
       const sorted = [...STATIONS].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
       const sFrom = document.getElementById('selFrom');
@@ -769,6 +794,31 @@
       } catch (e) {}
     }
 
+    async function loadLastScanBadge() {
+      const el = document.getElementById("lastScanTime");
+      try {
+        const r = await fetch("data/watchlist_status.json?t=" + Date.now());
+        if (r.ok) {
+          const st = await r.json();
+          if (st && st.last_scan_pl) {
+            el.textContent = st.last_scan_pl;
+            return;
+          }
+        }
+      } catch (e) {}
+
+      // Fallback: najświeższy pomiar z samych zadań watchlisty (czas PL)
+      const timestamps = WATCHLIST
+        .map(x => x.last_checked)
+        .filter(Boolean)
+        .sort();
+      if (timestamps.length > 0) {
+        el.textContent = timestamps[timestamps.length - 1];
+      } else {
+        el.textContent = "Oczekuje na pierwszy skan";
+      }
+    }
+
     async function loadWatchlistFromApi() {
       const cfg = getGhConfig();
       if (cfg.token && cfg.repo) {
@@ -787,6 +837,7 @@
             const parsed = JSON.parse(decoded);
             WATCHLIST = Array.isArray(parsed) ? parsed : (parsed.targets || []);
             renderWatchlist();
+            await loadLastScanBadge();
             return;
           }
         } catch (e) {}
@@ -800,6 +851,7 @@
         }
       } catch (e) { WATCHLIST = []; }
       renderWatchlist();
+      await loadLastScanBadge();
     }
 
     async function saveWatchlistToApi(commitMsg) {
