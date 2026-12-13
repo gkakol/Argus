@@ -10,6 +10,7 @@ import time
 from typing import Dict, List, Optional, Tuple, Union
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 logging.basicConfig(
     level=logging.INFO,
@@ -95,13 +96,13 @@ CSV_FIELDNAMES = [
 @dataclass
 class Departure:
     route_id: str
-    date: str
-    departure_time: str
-    arrival_time: str
+    date: str  # DD.MM.YYYY
+    departure_time: str  # HH:MM
+    arrival_time: str  # HH:MM
     origin: str
     destination: str
     price: float
-    free_seats: int = -1
+    free_seats: int = -1  # -1 oznacza brak pomiaru miejsc (tryb Lite)
     direction: str = "THERE"
     is_sold_out: bool = False
 
@@ -111,7 +112,8 @@ class Departure:
 
 class ArgusCoreLite:
     """
-    Silnik cenowy z pojedynczą inicjalizacją ciasteczka sesji oraz pełnym raportowaniem błędów sieciowych.
+    Szybki silnik cenowy (1 zapytanie HTTP = pełny dzień TAM + POWRÓT).
+    Pomija binary search wolnych foteli dla maksymalnej prędkości działania.
     """
 
     def __init__(self, data_dir: str = "data"):
@@ -120,26 +122,22 @@ class ArgusCoreLite:
         os.makedirs(self.data_dir, exist_ok=True)
         os.makedirs(self.archive_dir, exist_ok=True)
         self._thread_local = threading.local()
-        self.last_error: str = ""
-        self._base_cookies = self._init_shared_cookies()
-
-    def _init_shared_cookies(self):
-        s = requests.Session()
-        try:
-            r = s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=10)
-            print(f"🍪 Inicjalizacja sesji HTTP: status={r.status_code}, cookies={list(s.cookies.keys())}", flush=True)
-        except Exception as e:
-            print(f"⚠️ Ostrzeżenie przy inicjalizacji sesji: {type(e).__name__}: {e}", flush=True)
-        return s.cookies.copy()
 
     def get_session(self) -> requests.Session:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
-            adapter = HTTPAdapter(max_retries=0, pool_connections=4, pool_maxsize=8)
+            retries = Retry(
+                total=3, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504]
+            )
+            adapter = HTTPAdapter(
+                max_retries=retries, pool_connections=5, pool_maxsize=10
+            )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
-            if self._base_cookies:
-                s.cookies.update(self._base_cookies)
+            try:
+                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=8)
+            except Exception:
+                pass
             self._thread_local.session = s
         return self._thread_local.session
 
@@ -181,36 +179,25 @@ class ArgusCoreLite:
     def normalize_time(t: str) -> str:
         return re.sub(r"[-]", ":", t.strip())
 
-    def _execute_post(self, payload: dict) -> Tuple[Optional[dict], str]:
-        """Zwraca (parsed_json, error_reason). Pusty error_reason oznacza poprawną odpowiedź."""
+    def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        last_err = "UNKNOWN"
-        for attempt in range(2):
+        for _ in range(2):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=6.5
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=7
                 )
                 if r.status_code != 200:
-                    last_err = f"HTTP_{r.status_code}"
-                    if attempt == 0:
-                        time.sleep(0.25)
+                    time.sleep(0.08)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
                 content = raw.get("neotickets", raw) if isinstance(raw, dict) else raw
                 data = json.loads(content) if isinstance(content, str) else content
                 if isinstance(data, dict):
-                    return data, ""
-                last_err = "INVALID_JSON_FORMAT"
-            except requests.exceptions.Timeout:
-                last_err = "TIMEOUT"
-                if attempt == 0:
-                    time.sleep(0.25)
-            except Exception as e:
-                last_err = f"{type(e).__name__}"
-                if attempt == 0:
-                    time.sleep(0.25)
-        return None, last_err
+                    return data
+            except Exception:
+                time.sleep(0.08)
+        return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
         courses = {}
@@ -253,16 +240,10 @@ class ArgusCoreLite:
             "final_stop_name": to_name,
         }
 
-        data, err = self._execute_post(payload)
-        if not data:
-            self.last_error = err
+        data = self._execute_post(payload)
+        if not data or "ga4_data" not in data:
             return None, None
 
-        if "ga4_data" not in data:
-            self.last_error = "NO_GA4_DATA"
-            return None, None
-
-        self.last_error = ""
         ga4 = data["ga4_data"]
         if not ga4:
             return {}, {}
@@ -389,13 +370,13 @@ class ArgusCoreLite:
             writer.writeheader()
             writer.writerows(active_rows)
 
-    def fetch_roundtrip_day_with_status(
+    def fetch_roundtrip_day(
         self,
         origin: str,
         destination: str,
         target_date: Union[str, date, datetime],
-    ) -> Tuple[List[Departure], List[Departure], str]:
-        """Zwraca (there_courses, return_courses, status_code) gdzie status_code to 'OK', 'EMPTY' lub kod błędu."""
+        **kwargs,
+    ) -> Tuple[List[Departure], List[Departure]]:
         f_stop = self.resolve_stop(origin)
         t_stop = self.resolve_stop(destination)
         date_str = self.normalize_date(target_date)
@@ -403,11 +384,8 @@ class ArgusCoreLite:
         there_base, return_base = self.query_roundtrip_raw(
             f_stop["id"], f_stop["name"], t_stop["id"], t_stop["name"], date_str, passengers=1
         )
-        if there_base is None and return_base is None:
-            return [], [], (self.last_error or "ERROR")
-
         if not there_base and not return_base:
-            return [], [], "EMPTY"
+            return [], []
 
         there_courses: List[Departure] = []
         return_courses: List[Departure] = []
@@ -447,14 +425,4 @@ class ArgusCoreLite:
 
         there_courses.sort(key=lambda x: x.departure_time)
         return_courses.sort(key=lambda x: x.departure_time)
-        return there_courses, return_courses, "OK"
-
-    def fetch_roundtrip_day(
-        self,
-        origin: str,
-        destination: str,
-        target_date: Union[str, date, datetime],
-        **kwargs,
-    ) -> Tuple[List[Departure], List[Departure]]:
-        t, r, _ = self.fetch_roundtrip_day_with_status(origin, destination, target_date)
-        return t, r
+        return there_courses, return_courses
