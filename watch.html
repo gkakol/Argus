@@ -3,489 +3,920 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTINEL // Centrum Obserwacji Snajpera</title>
+  <title>SENTINEL // Centrum Obserwacji</title>
   <link rel="icon" type="image/png" href="argus-logo.png" />
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg-main: #0b0e14;
-      --bg-card: #131822;
-      --bg-card-hover: #1a2130;
-      --bg-input: #0f141d;
-      --border: #232b3a;
-      --text-main: #f1f5f9;
-      --text-muted: #94a3b8;
-      --brand-red: #c81e1e;
-      --brand-red-dark: #991b1b;
-      --brand-red-glow: rgba(220, 38, 38, 0.25);
-      --green: #10b981;
-      --green-bg: rgba(16, 185, 129, 0.14);
-      --amber: #f59e0b;
-      --amber-bg: rgba(245, 158, 11, 0.14);
-      --red-alert: #ef4444;
-      --red-alert-bg: rgba(239, 68, 68, 0.14);
-      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
+      --bg: #0b0e14;
+      --panel: #131822;
+      --card: #1a2130;
+      --border: #2a3447;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #d92626;
+      --accent-hover: #b91c1c;
+      --green: #2ea043;
+      --yellow: #d29922;
+      --input-bg: #0f141d;
     }
-
     [data-theme="light"] {
-      --bg-main: #f1f5f9;
-      --bg-card: #ffffff;
-      --bg-card-hover: #f8fafc;
-      --bg-input: #f8fafc;
-      --border: #e2e8f0;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --shadow: 0 6px 18px -4px rgba(15, 23, 42, 0.08);
+      --bg: #f3f5f9;
+      --panel: #ffffff;
+      --card: #f8fafc;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --input-bg: #ffffff;
     }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1320px; margin: 0 auto; }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg-main);
-      color: var(--text-main);
-      line-height: 1.5;
-      padding: 18px;
-    }
-
-    .container { max-width: 1380px; margin: 0 auto; }
-
-    /* HEADER BANNER */
-    .hero-banner {
-      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-      border: 1px solid var(--border);
+    /* Top Header */
+    .topbar {
+      background: linear-gradient(135deg, #b91c1c 0%, #881337 100%);
       border-radius: 16px;
-      padding: 18px 24px;
-      box-shadow: var(--shadow);
-      margin-bottom: 20px;
-      color: #fff;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .hero-top {
+      padding: 16px 24px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 14px;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 25px rgba(185, 28, 28, 0.28);
     }
-
-    .brand { display: flex; align-items: center; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 16px; color: #fff; }
     .logo-badge-img {
       width: 96px;
       height: 96px;
-      object-fit: contain;
-      border-radius: 12px;
-      border: 2px solid rgba(255, 255, 255, 0.22);
-      background: rgba(11, 14, 20, 0.5);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+      object-fit: cover;
+      border-radius: 50%;
+      background: transparent;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
       flex-shrink: 0;
     }
-    .brand h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.4px; color: #f1f5f9; }
-    .brand p { font-size: 0.84rem; color: var(--text-muted); margin-top: 3px; }
-
-    .status-badge {
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-size: 0.78rem;
-      text-align: right;
-      line-height: 1.35;
+    .brand h1 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; }
+    .brand p { margin: 3px 0 0; font-size: 0.82rem; opacity: 0.9; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn-top {
+      background: rgba(0,0,0,0.28); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+      padding: 8px 13px; border-radius: 10px; cursor: pointer; font-size: 0.84rem; font-weight: 600;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;
     }
+    .btn-top:hover { background: rgba(0,0,0,0.45); }
+    .btn-top.white { background: #fff; color: #b91c1c; border-color: #fff; font-weight: 700; }
+    .btn-top.green { background: #166534; border-color: #22c55e; }
 
+    /* Layout */
+    .grid { display: grid; grid-template-columns: 390px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 0.95rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+    .header-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge-last-scan {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
     @keyframes pulse-live {
-      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.75); }
-      70% { transform: scale(1.08); box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
-      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); }
+      70% { transform: scale(1.08); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
     .dot-live {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #34d399;
+      background: #10b981;
       display: inline-block;
-      margin-right: 6px;
       animation: pulse-live 2s infinite ease-in-out;
     }
-
-    .hero-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
+    .badge-count {
+      background: var(--accent); color: #fff; font-size: 0.78rem; font-weight: 700;
+      padding: 5px 11px; border-radius: 999px; white-space: nowrap;
     }
-    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-    .pill-btn {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #fff;
-      padding: 7px 13px;
-      border-radius: 9px;
-      font-size: 0.83rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      text-decoration: none;
+    /* Form */
+    .field { margin-bottom: 13px; }
+    .field label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="date"], input[type="text"], input[type="number"] {
+      width: 100%; background: var(--input-bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 0.85rem;
+    }
+    select:focus, input:focus { outline: none; border-color: var(--accent); }
+    .btn-swap {
+      width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      margin: -4px 0 10px; transition: 0.15s;
+    }
+    .btn-swap:hover { border-color: var(--accent); }
+
+    .chips-box {
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; min-height: 52px; align-items: center;
+    }
+    .chip {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 11px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: 0.12s;
+    }
+    .chip:hover { border-color: var(--accent); }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chip .tag-day { font-size: 0.72rem; color: #f87171; font-family: sans-serif; margin-left: 3px; }
+    .chip.active .tag-day { color: #fecaca; }
+
+    .row-inline { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-small {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0 14px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-small:hover { border-color: var(--accent); }
+    .btn-primary {
+      width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 10px;
+      padding: 12px; font-size: 0.9rem; font-weight: 700; cursor: pointer; margin-top: 6px;
       transition: 0.15s;
     }
-    .pill-btn:hover { background: rgba(255, 255, 255, 0.15); }
-    .pill-btn.radar-link { background: var(--brand-red); border-color: var(--brand-red); }
-    .pill-btn.radar-link:hover { background: var(--brand-red-dark); }
-    .pill-btn.run-ping { background: #d97706; border-color: #f59e0b; color: #fff; }
-    .pill-btn.run-ping:hover { background: #b45309; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* FORM & WATCHLIST */
-    .grid-main {
-      display: grid;
-      grid-template-columns: 360px 1fr;
-      gap: 20px;
+    /* Watchlist cards */
+    .watch-list { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
+    .watch-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; transition: 0.15s;
     }
-    @media (max-width: 980px) {
-      .grid-main { grid-template-columns: 1fr; }
+    .watch-card:hover { border-color: #475569; }
+    .wc-route { font-size: 0.92rem; font-weight: 700; margin-bottom: 5px; }
+    .wc-meta { font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 5px; }
+    .wc-status { font-size: 0.8rem; font-weight: 600; color: #3fb950; }
+    .wc-status.pending { color: var(--yellow); }
+    .wc-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn-hist {
+      background: rgba(56, 139, 253, 0.14); color: #58a6ff; border: 1px solid rgba(56, 139, 253, 0.35);
+      border-radius: 8px; padding: 7px 11px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      box-shadow: var(--shadow);
-    }
-    .card-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      margin-bottom: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .form-group { margin-bottom: 12px; }
-    .form-group label { display: block; font-size: 0.76rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
-    input, select {
-      width: 100%;
-      background: var(--bg-input);
-      border: 1px solid var(--border);
-      color: var(--text-main);
-      padding: 8px 11px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      outline: none;
-    }
-    input:focus, select:focus { border-color: var(--brand-red); }
-
-    .btn-submit {
-      width: 100%;
-      background: var(--brand-red);
-      color: #fff;
-      border: none;
-      padding: 10px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 0.9rem;
-      cursor: pointer;
-      margin-top: 6px;
-      transition: 0.15s;
-    }
-    .btn-submit:hover { background: var(--brand-red-dark); }
-
-    /* LIST */
-    .task-item {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      transition: 0.15s;
-    }
-    .task-item:hover { border-color: #3b82f6; }
-    .task-route { font-weight: 700; font-size: 0.95rem; }
-    .task-meta { font-size: 0.82rem; color: var(--text-muted); margin-top: 3px; }
-    .task-badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      background: var(--bg-input);
-      border: 1px solid var(--border);
-    }
-    .task-badge.seats { background: rgba(16, 185, 129, 0.15); color: #10b981; }
-    .task-badge.price { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
-
     .btn-del {
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      color: #ef4444;
-      padding: 5px 9px;
-      border-radius: 6px;
-      font-size: 0.76rem;
-      font-weight: 600;
-      cursor: pointer;
+      background: rgba(217, 38, 38, 0.14); color: #f87171; border: 1px solid rgba(217, 38, 38, 0.35);
+      border-radius: 8px; padding: 7px 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
-    .btn-del:hover { background: #ef4444; color: #fff; }
+    .btn-del:hover { background: var(--accent); color: #fff; }
 
-    /* TOAST & MODAL */
-    .toast {
-      position: fixed;
-      bottom: 18px;
-      right: 18px;
-      background: #1f2937;
-      color: #fff;
-      border: 1px solid #374151;
-      padding: 11px 16px;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      display: none;
-      z-index: 2000;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-    }
+    /* Modal */
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.72);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 1000;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none;
+      align-items: center; justify-content: center; z-index: 1000; padding: 16px;
     }
-    .modal-backdrop.open { display: flex; }
     .modal {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      max-width: 460px;
-      width: 100%;
-      padding: 22px;
-      box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 680px; width: 100%; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
     }
-    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .close-btn { background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
-
-    .empty-box { text-align: center; padding: 40px; color: var(--text-muted); font-size: 0.9rem; }
+    .modal h3 { margin: 0 0 8px; font-size: 1rem; }
+    .modal p { margin: 0 0 12px; font-size: 0.82rem; color: var(--muted); }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: #1f2937; color: #fff;
+      border: 1px solid #374151; padding: 11px 16px; border-radius: 9px; font-size: 0.84rem;
+      display: none; z-index: 2000; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
   </style>
 </head>
 <body>
-<div class="container">
-  <header class="hero-banner">
-    <div class="hero-top">
+  <div class="container">
+    <div class="topbar">
       <div class="brand">
         <img src="argus-logo.png" alt="SENTINEL Centrum Obserwacji" class="logo-badge-img" />
         <div>
           <h1>SENTINEL // CENTRUM OBSERWACJI</h1>
-          <p>Snajper cenowy, zajętość foteli &amp; alerty Discord (53 przystanki Neobus)</p>
+          <p>Snajper cenowy, zajętość foteli &amp; alerty Discord (N1, N2, N3, N4)</p>
         </div>
       </div>
-
-      <div class="status-badge">
-        <div><span class="dot-live"></span>Skaner Snajpera: <b id="lblStatusTime">Ładowanie...</b></div>
-        <div style="font-size:0.72rem; opacity:0.85; margin-top:2px;" id="lblStatusMeta">Zadania: — | Alerty: —</div>
-      </div>
-    </div>
-
-    <div class="hero-toolbar">
-      <div class="toolbar-group">
-        <a class="pill-btn radar-link" href="index.html">⬅ Powrót do Radaru Połączeń</a>
-        <button class="pill-btn" onclick="openTokenModal()">🔑 Token GitHub</button>
-        <button class="pill-btn" onclick="toggleTheme()">☀️ Tryb jasny</button>
-      </div>
-
-      <div class="toolbar-group">
-        <button class="pill-btn run-ping" onclick="triggerWatchlistPing()" title="Uruchamia natychmiastowe sprawdzenie obserwowanych tras w GitHub Actions">⚡ Skanuj teraz (Snajper)</button>
+      <div class="top-actions">
+        <button class="btn-top" id="btnTheme">☀️ Tryb jasny</button>
+        <button class="btn-top" id="btnToken">🔑 Token GitHub</button>
+        <button class="btn-top green" id="btnTriggerScan" title="Uruchamia szybki skan obserwowanych tras w GitHub Actions">⚡ Skanuj teraz</button>
+        <a class="btn-top white" href="index.html">← Wróć do Radaru</a>
       </div>
     </div>
-  </header>
 
-  <div class="grid-main">
-    <!-- FORMULARZ DODAWANIA -->
-    <div class="card">
-      <div class="card-title">🎯 Dodaj trasę do snajpera</div>
-      <form id="addForm" onsubmit="addTask(event)">
-        <div class="form-group">
-          <label>Przystanek początkowy (Odjazd)</label>
-          <select id="selOrig" required></select>
+    <div class="grid">
+      <!-- Lewy panel: Konfigurator -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">1. Skonfiguruj cel</h2>
         </div>
-        <div class="form-group">
-          <label>Przystanek docelowy (Przyjazd)</label>
-          <select id="selDest" required></select>
-        </div>
-        <div class="form-group">
-          <label>Data odjazdu</label>
-          <input type="date" id="inpDate" required />
-        </div>
-        <div class="form-group">
-          <label>Godzina odjazdu (np. 14:15)</label>
-          <input type="text" id="inpTime" placeholder="np. 08:30" required pattern="^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$" />
-        </div>
-        <div class="form-group">
-          <label>Próg wolnych miejsc (Alert gdy &le; X)</label>
-          <select id="selSeatThresh">
-            <option value="1">1 miejsce</option>
-            <option value="3">3 miejsca</option>
-            <option value="5" selected>5 miejsc (Zalecane)</option>
-            <option value="10">10 miejsc</option>
+
+        <div class="field">
+          <label>Skąd (Odjazd)</label>
+          <select id="selFrom">
+            <option value="">-- Wybierz przystanek początkowy --</option>
           </select>
         </div>
-        <div class="form-group">
-          <label>Maksymalna cena (Alert gdy &le; X zł)</label>
-          <input type="number" id="inpMaxPrice" placeholder="np. 40 (opcjonalnie)" step="0.01" />
+
+        <button type="button" class="btn-swap" id="btnSwap">⇄ Odwróć kierunek</button>
+
+        <div class="field">
+          <label>Dokąd (Przyjazd)</label>
+          <select id="selTo">
+            <option value="">-- Wybierz przystanek docelowy --</option>
+          </select>
         </div>
-        <button type="submit" class="btn-submit">➕ Dodaj do obserwowanych</button>
-      </form>
-    </div>
 
-    <!-- LISTA ZADAŃ -->
-    <div class="card">
-      <div class="card-title">
-        <span>📋 Aktywne obserwacje (<span id="lblTaskCount">0</span>)</span>
-        <span style="font-size:0.75rem; font-weight:normal; color:var(--text-muted);">Zapisywane automatycznie w data/watchlist.json</span>
+        <div class="field">
+          <label>Data kursu</label>
+          <input type="date" id="selDate" />
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Godziny odjazdu (z rozkładu)</span>
+            <span style="font-weight:400;">kliknij, aby wybrać (można kilka)</span>
+          </label>
+          <div class="chips-box" id="slotsContainer">
+            <span style="font-size:0.8rem;color:var(--muted);width:100%;text-align:center;">Wybierz przystanek odjazdu i docelowy...</span>
+          </div>
+          <div class="row-inline">
+            <input type="text" id="customHour" placeholder="Inna godzina (np. 14:15)" maxlength="5" />
+            <button type="button" class="btn-small" id="btnAddCustomHour">Dodaj</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Próg alertu miejsc (fotele ≤)</label>
+          <input type="number" id="selThreshold" value="5" min="1" max="70" />
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Maksymalna pożądana cena (zł ≤)</span>
+            <span style="font-weight:400;">(opcjonalnie)</span>
+          </label>
+          <input type="number" id="selPriceThreshold" placeholder="Np. 60 (puste = każdy spadek)" min="1" max="500" step="0.5" />
+        </div>
+
+        <button type="button" class="btn-primary" id="btnAddTarget">🎯 Dodaj do obserwowanych</button>
       </div>
-      <div id="taskList">
-        <div class="empty-box">Ładowanie zadań z repozytorium...</div>
+
+      <!-- Prawy panel: Lista obserwowanych -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Aktywnie obserwowane kursy</h2>
+            <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">
+              Posortowane chronologicznie od najbliższego terminu. Wysyłają alert na Discord w razie spadku ceny lub małej liczby foteli.
+            </div>
+          </div>
+          <div class="header-badges">
+            <span class="badge-last-scan" title="Czas ostatniego skanu Snajpera (strefa czasowa Polska)">
+              <span class="dot-live"></span>
+              <span>Ostatni test (PL): <b id="lastScanTime">Ładowanie...</b></span>
+            </span>
+            <span class="badge-count" id="targetCount">0 zadań</span>
+          </div>
+        </div>
+
+        <div class="watch-list" id="targetsList">
+          <div style="color:var(--muted);font-size:0.85rem;padding:12px;">Wczytywanie listy z repozytorium...</div>
+        </div>
       </div>
     </div>
   </div>
-</div>
 
-<!-- MODAL TOKEN -->
-<div class="modal-backdrop" id="tokenModal" onclick="if(event.target===this) closeTokenModal()">
-  <div class="modal">
-    <div class="modal-head">
-      <h3 style="font-size:1.05rem;">🔑 Konfiguracja GitHub API</h3>
-      <button class="close-btn" onclick="closeTokenModal()">&times;</button>
-    </div>
-    <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:12px;">
-      Snajper wymaga tokenu z uprawnieniami <b>Contents: Read and write</b> oraz <b>Actions: Read and write</b>, aby zapisywać zadania i uruchamiać skany.
-    </p>
-    <div style="margin-bottom:10px;">
-      <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:4px;">Właściciel / Repozytorium</label>
-      <input type="text" id="inpRepo" placeholder="np. gkakol/Argus" />
-    </div>
-    <div style="margin-bottom:10px;">
-      <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:4px;">Gałąź (Branch)</label>
-      <input type="text" id="inpBranch" value="main" />
-    </div>
-    <div style="margin-bottom:14px;">
-      <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:4px;">GitHub Token</label>
-      <input type="text" id="inpToken" placeholder="Wklej token..." />
-    </div>
-    <div style="display:flex; justify-content:flex-end; gap:8px;">
-      <button class="pill-btn" onclick="closeTokenModal()">Anuluj</button>
-      <button class="pill-btn radar-link" onclick="saveTokenSettings()">Zapisz ustawienia</button>
+  <!-- Modal Token GitHub -->
+  <div class="modal-backdrop" id="tokenModal">
+    <div class="modal" style="max-width:480px;">
+      <h3>🔑 Konfiguracja GitHub API</h3>
+      <p>
+        Podaj Fine-grained Personal Access Token (uprawnienia: <b>Contents: Read and write</b> oraz <b>Actions: Read and write</b>), aby zapisywać obserwowane trasy prosto ze strony.
+      </p>
+      <div class="field">
+        <label>Właściciel / Repozytorium (np. user/Argus)</label>
+        <input type="text" id="inpRepo" placeholder="np. gkakol/Argus" />
+      </div>
+      <div class="field">
+        <label>Gałąź (Branch)</label>
+        <input type="text" id="inpBranch" value="main" />
+      </div>
+      <div class="field">
+        <label>GitHub Token (ghp_... / github_pat_...)</label>
+        <input type="text" id="inpToken" placeholder="Wklej token..." />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button class="btn-small" style="padding:9px 14px;" onclick="closeModal('tokenModal')">Anuluj</button>
+        <button class="btn-primary" style="width:auto;padding:9px 18px;margin:0;" id="btnSaveToken">Zapisz ustawienia</button>
+      </div>
     </div>
   </div>
-</div>
 
-<div class="toast" id="toast"></div>
+  <!-- Modal Historia Ceny i Miejsc -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 id="histTitle" style="margin:0;">Historia kursu</h3>
+        <button class="btn-small" style="padding:6px 10px;" onclick="closeModal('historyModal')">✕ Zamknij</button>
+      </div>
+      <p id="histSub">Zmiany ceny (PLN) oraz wolnych miejsc zarejestrowane przez bota.</p>
+      <div style="height:280px;">
+        <canvas id="histChart"></canvas>
+      </div>
+    </div>
+  </div>
 
-<script>
-  const ALL_STOPS = {
-    warszawa: "Warszawa (D.A. Zachodni)",
-    wroclaw: "Wrocław (D.A. Wroclavia)",
-    lodz: "Łódź (D.A. Fabryczna)",
-    sanok: "Sanok",
-    krosno: "Krosno",
-    przemysl: "Przemyśl",
-    rzeszow: "Rzeszów",
-    niebylec: "Niebylec",
-    domaradz: "Domaradz",
-    brzozow: "Brzozów",
-    miejsce_piastowe: "Miejsce Piastowe",
-    iwonicz_zdroj: "Iwonicz-Zdrój",
-    rymanow: "Rymanów",
-    rymanow_zdroj: "Rymanów-Zdrój",
-    besko: "Besko",
-    zarszyn: "Zarszyn",
-    lesko: "Lesko",
-    zagorz: "Zagórz",
-    ustrzyki_dolne: "Ustrzyki Dolne",
-    solina: "Solina",
-    polańczyk: "Polańczyk",
-    cisna: "Cisna",
-    wetlina: "Wetlina",
-    radom: "Radom",
-    kielce: "Kielce",
-    krakow: "Kraków",
-    katowice: "Katowice",
-    gliwice: "Gliwice",
-    opole: "Opole"
-  };
+  <div class="toast" id="toast"></div>
 
-  let watchlist = [];
+  <script>
+    let WATCHLIST = [];
+    let WATCHLIST_SHA = null;
+    let HISTORY_ROWS = [];
+    let selectedHours = new Set();
+    let histChartInstance = null;
 
-  function showToast(msg, isErr = false) {
-    const el = document.getElementById("toast");
-    el.textContent = msg;
-    el.style.borderColor = isErr ? "#ef4444" : "#10b981";
-    el.style.display = "block";
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 4200);
-  }
+    const STATIONS = [
+      { id: "49", key: "babica_kolonia", name: "BABICA Kolonia" },
+      { id: "46", key: "blizne", name: "BLIZNE" },
+      { id: "36", key: "boguchwala", name: "BOGUCHWAŁA ODR" },
+      { id: "44", key: "brzozow", name: "BRZOZÓW Dworzec PKS Plac Grunwaldzki 01" },
+      { id: "84", key: "busko_zdroj", name: "BUSKO- ZDRÓJ MDA ul. Waryńskiego 29" },
+      { id: "47", key: "domaradz", name: "DOMARADZ" },
+      { id: "123", key: "gliwice", name: "GLIWICE Centrum Przesiadkowe ul. Składowa 8a" },
+      { id: "38", key: "grabownica", name: "GRABOWNICA" },
+      { id: "43", key: "humniska", name: "HUMNISKA" },
+      { id: "21", key: "iwonicz_zdroj", name: "IWONICZ Zdrój" },
+      { id: "124", key: "ilza", name: "IŁŻA D.A. ul. Podzamcze 33" },
+      { id: "94", key: "jaroslaw", name: "JAROSŁAW Centr. Przes. PKP" },
+      { id: "73", key: "katowice", name: "KATOWICE D.A. ul. Sądowa 5" },
+      { id: "85", key: "kielce", name: "KIELCE DA ul. Czarnowska 12" },
+      { id: "23", key: "kolbuszowa", name: "KOLBUSZOWA Dw. PKS" },
+      { id: "72", key: "krakow_balice", name: "KRAKÓW Lotnisko Balice" },
+      { id: "71", key: "krakow", name: "KRAKÓW MDA" },
+      { id: "22", key: "krosno", name: "KROSNO D.A.st. 4" },
+      { id: "66", key: "lesko", name: "LESKO D.A. ul. Piłsudskiego 50" },
+      { id: "48", key: "lutcza", name: "LUTCZA skrz." },
+      { id: "96", key: "medyka", name: "MEDYKA Granica" },
+      { id: "37", key: "miejsce_piastowe", name: "MIEJSCE PIASTOWE" },
+      { id: "81", key: "mielec", name: "MIELEC D.A. ul Jagiellończyka" },
+      { id: "19", key: "niebylec", name: "NIEBYLEC" },
+      { id: "25", key: "nowa_deba", name: "NOWA DĘBA" },
+      { id: "35", key: "opatow", name: "OPATÓW D.A. ul. Sienkiewicza 19" },
+      { id: "78", key: "ostrowiec_sw", name: "OSTROWIEC Św. D.A." },
+      { id: "92", key: "piotrkow_tryb", name: "PIOTRKÓW TRYB. DA ul.P.O.W. 12" },
+      { id: "62", key: "polanczyk", name: "POLAŃCZYK" },
+      { id: "63", key: "polanczyk_skrz", name: "POLAŃCZYK skrz." },
+      { id: "82", key: "polaniec", name: "POŁANIEC D.A. (Galeria Połaniecka)" },
+      { id: "95", key: "przemysl", name: "PRZEMYŚL Dw.PKS" },
+      { id: "54", key: "radom_idalska", name: "RADOM Słowackiego/Idalińska" },
+      { id: "55", key: "radom", name: "RADOM Warszawska (rondo)" },
+      { id: "24", key: "rymanow", name: "RYMANÓW Rynek" },
+      { id: "29", key: "rymanow_zdroj", name: "RYMANÓW Zdrój Góra" },
+      { id: "40", key: "rymanow_zdroj_pks", name: "RYMANÓW Zdrój pocz.PKS" },
+      { id: "76", key: "rzeszow", name: "RZESZÓW D.A. PKS" },
+      { id: "17", key: "sanok", name: "SANOK D.A. Lipińskiego" },
+      { id: "41", key: "sanok_alfa", name: "SANOK ul. Dmowskiego/Staszica ALFA" },
+      { id: "42", key: "sanok_krakowska", name: "SANOK ul. Krakowska , Dąbrówka" },
+      { id: "64", key: "solina", name: "SOLINA" },
+      { id: "39", key: "stara_wies", name: "STARA WIEŚ," },
+      { id: "83", key: "staszow", name: "STASZÓW Rynek 01/02" },
+      { id: "79", key: "tarnobrzeg", name: "TARNOBRZEG D.A." },
+      { id: "75", key: "warszawa", name: "WARSZAWA Dw. Zach. st.7" },
+      { id: "28", key: "warszawa_chopin", name: "WARSZAWA Lotn. Chopina" },
+      { id: "77", key: "wroclaw", name: "WROCŁAW PKS Polbus" },
+      { id: "68", key: "zagorz", name: "ZAGÓRZ osiedle" },
+      { id: "115", key: "zarnow", name: "ŻARNÓW Pl.Piłsudskiego/Rynek" },
+      { id: "93", key: "lodz", name: "ŁÓDŹ FABRYCZNA WPA" },
+      { id: "88", key: "lodz_kaliska", name: "ŁÓDŹ KALISKA Włókniarzy/Karolewska" },
+      { id: "53", key: "loniow", name: "ŁONIÓW" }
+    ];
 
-  function detectDefaultRepo() {
-    const saved = localStorage.getItem("argus_gh_repo");
-    if (saved) return saved;
-    const host = window.location.hostname;
-    const pathParts = window.location.pathname.split("/").filter(Boolean);
-    if (host.endsWith(".github.io") && pathParts.length > 0) {
-      return `${host.replace(".github.io", "")}/${pathParts[0]}`;
-    }
-    return "";
-  }
-
-  function getGhConfig() {
-    return {
-      repo: localStorage.getItem("argus_gh_repo") || detectDefaultRepo(),
-      branch: localStorage.getItem("argus_gh_branch") || "main",
-      token: localStorage.getItem("argus_gh_token") || ""
+    const N3_TO_WRO = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "71", "72", "73", "123", "77"],
+      days: ['all', 'all', 'all', 'all', 0],
+      stations: {
+        "62": ["--", "--", "--", "09:00", "--"], "64": ["--", "--", "--", "09:10", "--"],
+        "66": ["--", "--", "--", "09:30", "--"], "68": ["--", "--", "--", "09:40", "--"],
+        "17": ["23:50", "03:00", "06:35", "10:10", "16:20"],
+        "38": ["00:10", "03:20", "07:00", "10:35", "16:45"],
+        "43": ["00:14", "03:24", "07:05", "10:40", "16:50"],
+        "44": ["00:20", "03:32", "07:10", "10:50", "17:00"],
+        "39": ["00:26", "03:36", "07:13", "10:55", "17:06"],
+        "46": ["00:31", "03:41", "07:15", "11:00", "17:11"],
+        "47": ["00:38", "03:48", "07:21", "11:08", "17:18"],
+        "48": ["00:44", "03:54", "07:28", "11:15", "17:24"],
+        "19": ["00:50", "04:00", "07:40", "11:25", "17:30"],
+        "49": ["01:00", "04:10", "07:55", "11:45", "17:40"],
+        "36": ["01:10", "04:20", "08:00", "11:55", "17:50"],
+        "76": ["01:30", "04:40", "08:40", "12:20", "18:20"],
+        "71": ["03:35", "06:55", "10:55", "14:40", "20:35"],
+        "72": ["04:00", "07:20", "11:30", "15:15", "21:00"],
+        "73": ["04:55", "08:30", "12:30", "16:25", "22:00"],
+        "123": ["05:22", "09:00", "13:00", "16:55", "22:27"],
+        "77": ["07:25", "10:55", "15:05", "18:50", "00:20"]
+      }
     };
-  }
 
-  function openTokenModal() {
-    const cfg = getGhConfig();
-    document.getElementById("inpRepo").value = cfg.repo;
-    document.getElementById("inpBranch").value = cfg.branch;
-    document.getElementById("inpToken").value = cfg.token;
-    document.getElementById("tokenModal").classList.add("open");
-  }
+    const N3_FROM_WRO = {
+      order: ["77", "123", "73", "72", "71", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: [1, 'all', 'all', 'all', 'all'],
+      stations: {
+        "77": ["03:40", "07:45", "12:00", "15:35", "22:25"],
+        "123": ["05:40", "09:45", "14:00", "17:40", "00:20"],
+        "73": ["06:10", "10:15", "14:30", "18:15", "00:50"],
+        "72": ["07:00", "11:05", "15:20", "19:05", "01:50"],
+        "71": ["07:40", "11:45", "16:15", "19:45", "02:20"],
+        "76": ["09:55", "13:50", "18:40", "21:55", "04:30"],
+        "36": ["10:11", "14:00", "18:48", "22:10", "04:37"],
+        "49": ["10:21", "14:10", "18:58", "22:20", "04:45"],
+        "19": ["10:34", "14:35", "19:20", "22:30", "05:00"],
+        "48": ["10:40", "14:40", "19:25", "22:38", "05:05"],
+        "47": ["10:46", "14:36", "19:26", "22:48", "05:22"],
+        "46": ["10:53", "14:43", "19:33", "22:55", "05:29"],
+        "39": ["10:58", "15:08", "19:38", "23:00", "05:34"],
+        "44": ["11:05", "14:48", "19:42", "23:04", "05:42"],
+        "43": ["11:13", "14:55", "19:50", "23:12", "05:50"],
+        "38": ["11:17", "15:03", "19:54", "23:16", "05:58"],
+        "17": ["11:37", "15:27", "20:14", "23:36", "06:11"],
+        "68": ["--", "--", "--", "--", "06:44"], "66": ["--", "--", "--", "--", "07:14"],
+        "64": ["--", "--", "--", "--", "07:32"], "62": ["--", "--", "--", "--", "07:49"]
+      }
+    };
 
-  function closeTokenModal() {
-    document.getElementById("tokenModal").classList.remove("open");
-  }
+    const N1_TO_WAW = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "23", "25", "79", "53", "35", "78", "124", "54", "55", "28", "75"],
+      days: ['all', 'all', 'all', 'all', 'all', 'all'],
+      stations: {
+        "62": ["--", "--", "--", "09:00", "--", "--"], "64": ["--", "--", "--", "09:10", "--", "--"],
+        "66": ["--", "--", "--", "09:30", "--", "--"], "68": ["--", "--", "--", "09:40", "--", "--"],
+        "17": ["23:50", "03:00", "06:35", "10:10", "12:20", "16:20"],
+        "38": ["00:10", "03:20", "07:00", "10:35", "12:45", "16:50"],
+        "43": ["00:14", "03:24", "07:05", "10:40", "12:49", "16:54"],
+        "44": ["00:20", "03:32", "07:10", "10:50", "12:55", "17:02"],
+        "39": ["00:26", "03:36", "07:13", "10:55", "13:01", "17:06"],
+        "46": ["00:31", "03:41", "07:15", "11:00", "13:06", "17:11"],
+        "47": ["00:38", "03:48", "07:21", "11:08", "13:13", "17:18"],
+        "48": ["00:44", "03:53", "07:30", "11:15", "13:19", "17:24"],
+        "19": ["00:50", "04:00", "07:40", "11:25", "13:30", "17:30"],
+        "49": ["01:00", "04:10", "07:55", "11:45", "13:40", "17:40"],
+        "36": ["01:10", "04:20", "08:00", "11:55", "13:50", "17:50"],
+        "76": ["01:30", "04:40", "08:40", "12:20", "14:20", "18:20"],
+        "23": ["01:55", "05:10", "09:20", "12:55", "14:50", "18:50"],
+        "25": ["02:15", "05:30", "09:40", "13:15", "15:10", "19:10"],
+        "79": ["--", "--", "--", "--", "--", "--"],
+        "53": ["02:42", "05:56", "10:06", "13:35", "15:35", "19:33"],
+        "35": ["03:05", "06:20", "10:35", "14:10", "16:15", "20:05"],
+        "78": ["03:25", "06:40", "11:00", "14:30", "16:40", "20:25"],
+        "124": ["03:55", "07:16", "11:36", "15:05", "17:05", "--"],
+        "54": ["04:20", "07:40", "12:00", "15:38", "17:40", "21:20"],
+        "55": ["04:35", "07:55", "12:15", "15:42", "18:00", "21:35"],
+        "28": ["06:00", "09:25", "13:45", "17:35", "19:20", "--"],
+        "75": ["06:20", "09:50", "14:10", "18:00", "19:40", "23:20"]
+      }
+    };
 
-  function saveTokenSettings() {
-    localStorage.setItem("argus_gh_repo", document.getElementById("inpRepo").value.trim());
-    localStorage.setItem("argus_gh_branch", document.getElementById("inpBranch").value.trim() || "main");
-    localStorage.setItem("argus_gh_token", document.getElementById("inpToken").value.trim());
-    closeTokenModal();
-    showToast("✅ Zapisano konfigurację GitHub API");
-    loadWatchlist();
-  }
+    const N1_FROM_WAW = {
+      order: ["75", "28", "55", "54", "124", "78", "35", "53", "79", "25", "23", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: ['all', 'all', 'all', 'all', 'all', 'all'],
+      stations: {
+        "75": ["00:10", "08:15", "13:20", "17:00", "19:00", "20:20"],
+        "28": ["00:20", "08:30", "13:35", "--", "19:10", "20:35"],
+        "55": ["01:20", "09:35", "14:40", "18:10", "20:20", "21:40"],
+        "54": ["01:36", "09:55", "14:55", "18:25", "20:40", "21:55"],
+        "124": ["--", "10:30", "15:30", "18:58", "21:05", "22:25"],
+        "78": ["02:30", "11:15", "16:10", "19:34", "21:40", "23:00"],
+        "35": ["02:50", "11:35", "16:35", "19:54", "21:59", "23:20"],
+        "53": ["03:15", "12:05", "17:04", "20:26", "22:25", "23:45"],
+        "79": ["--", "--", "--", "--", "22:40", "--"],
+        "25": ["03:35", "12:35", "17:35", "20:45", "23:00", "00:05"],
+        "23": ["03:55", "13:00", "17:55", "21:10", "23:20", "00:25"],
+        "76": ["04:30", "13:50", "18:40", "21:55", "23:50", "01:05"],
+        "36": ["04:37", "14:00", "18:48", "22:10", "00:05", "01:15"],
+        "49": ["04:45", "14:10", "18:58", "22:20", "00:15", "01:21"],
+        "19": ["05:00", "14:35", "19:20", "22:30", "00:30", "01:35"],
+        "48": ["05:05", "14:40", "19:25", "22:38", "--", "01:45"],
+        "47": ["05:22", "14:36", "19:26", "22:48", "--", "01:54"],
+        "46": ["05:29", "14:43", "19:33", "22:55", "--", "02:01"],
+        "39": ["05:34", "14:48", "19:38", "23:00", "--", "02:06"],
+        "44": ["05:42", "14:55", "19:42", "23:04", "--", "02:10"],
+        "43": ["05:50", "15:03", "19:50", "23:12", "--", "02:18"],
+        "38": ["05:58", "15:07", "19:54", "23:16", "--", "02:22"],
+        "17": ["06:11", "15:27", "20:14", "23:36", "--", "02:42"],
+        "68": ["06:44", "--", "--", "--", "--", "--"], "66": ["07:14", "--", "--", "--", "--", "--"],
+        "64": ["07:32", "--", "--", "--", "--", "--"], "62": ["07:49", "--", "--", "--", "--", "--"]
+      }
+    };
 
-  async function triggerWatchlistPing() {
-    const cfg = getGhConfig();
-    if (!cfg.token || !cfg.repo) {
-      openTokenModal();
-      showToast("⚠️ Podaj Token GitHub, aby wywołać skan.", true);
-      return;
+    const N4_TO_LODZ = {
+      order: ["62", "64", "66", "68", "17", "38", "43", "44", "39", "46", "47", "48", "19", "49", "36", "76", "23", "81", "82", "83", "84", "85", "115", "92", "93", "88"],
+      days: ['all'],
+      stations: {
+        "62": ["09:00"], "64": ["09:10"], "66": ["09:30"], "68": ["09:40"],
+        "17": ["10:10"], "38": ["10:35"], "43": ["10:40"], "44": ["10:50"],
+        "39": ["10:55"], "46": ["11:00"], "47": ["11:08"], "48": ["11:15"],
+        "19": ["11:25"], "49": ["11:45"], "36": ["11:55"], "76": ["12:20"],
+        "23": ["12:55"], "81": ["13:30"], "82": ["14:03"], "83": ["14:25"],
+        "84": ["15:18"], "85": ["16:25"], "115": ["17:20"], "92": ["18:05"],
+        "93": ["18:50"], "88": ["18:50"]
+      }
+    };
+
+    const N4_FROM_LODZ = {
+      order: ["93", "88", "92", "115", "85", "84", "83", "82", "81", "23", "76", "36", "49", "19", "48", "47", "46", "39", "44", "43", "38", "17", "68", "66", "64", "62"],
+      days: ['all'],
+      stations: {
+        "93": ["22:15"], "88": ["22:15"], "92": ["23:15"], "115": ["23:55"],
+        "85": ["00:50"], "84": ["01:50"], "83": ["02:35"], "82": ["02:58"],
+        "81": ["03:28"], "23": ["03:57"], "76": ["04:30"], "36": ["04:37"],
+        "49": ["04:45"], "19": ["05:00"], "48": ["05:05"], "47": ["05:22"],
+        "46": ["05:29"], "39": ["05:34"], "44": ["05:42"], "43": ["05:50"],
+        "38": ["05:58"], "17": ["06:11"], "68": ["06:44"], "66": ["07:14"],
+        "64": ["07:32"], "62": ["07:49"]
+      }
+    };
+
+    const ALL_ROUTES = [
+      { name: "N1/N2 Warszawa", to: N1_TO_WAW, from: N1_FROM_WAW },
+      { name: "N3 Wrocław", to: N3_TO_WRO, from: N3_FROM_WRO },
+      { name: "N4 Łódź", to: N4_TO_LODZ, from: N4_FROM_LODZ }
+    ];
+
+    const WAW_STATIONS = ["75", "28"];
+    const LODZ_STATIONS = ["93", "88"];
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "#ef4444" : "#22c55e";
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
     }
 
-    const url = `https://api.github.com/repos/${cfg.repo}/actions/workflows/watchlist_ping.yml/dispatches`;
-    try {
+    function openModal(id) { document.getElementById(id).style.display = "flex"; }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+
+    function detectDefaultRepo() {
+      const saved = localStorage.getItem("argus_gh_repo");
+      if (saved) return saved;
+      const host = window.location.hostname;
+      const pathParts = window.location.pathname.split("/").filter(Boolean);
+      if (host.endsWith(".github.io") && pathParts.length > 0) {
+        const owner = host.replace(".github.io", "");
+        return `${owner}/${pathParts[0]}`;
+      }
+      return "";
+    }
+
+    function getGhConfig() {
+      return {
+        repo: localStorage.getItem("argus_gh_repo") || detectDefaultRepo(),
+        branch: localStorage.getItem("argus_gh_branch") || "main",
+        token: localStorage.getItem("argus_gh_token") || localStorage.getItem("sentinel_gh_token") || ""
+      };
+    }
+
+    document.getElementById("btnTheme").onclick = () => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      document.getElementById("btnTheme").textContent = next === "dark" ? "☀️ Tryb jasny" : "🌙 Tryb ciemny";
+    };
+
+    document.getElementById("btnToken").onclick = () => {
+      const cfg = getGhConfig();
+      document.getElementById("inpRepo").value = cfg.repo;
+      document.getElementById("inpBranch").value = cfg.branch;
+      document.getElementById("inpToken").value = cfg.token;
+      openModal("tokenModal");
+    };
+
+    document.getElementById("btnSaveToken").onclick = () => {
+      localStorage.setItem("argus_gh_repo", document.getElementById("inpRepo").value.trim());
+      localStorage.setItem("argus_gh_branch", document.getElementById("inpBranch").value.trim() || "main");
+      localStorage.setItem("argus_gh_token", document.getElementById("inpToken").value.trim());
+      closeModal("tokenModal");
+      showToast("✅ Zapisano konfigurację GitHub API");
+      loadWatchlistFromApi();
+    };
+
+    function initStationSelects() {
+      const sorted = [...STATIONS].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+      const sFrom = document.getElementById('selFrom');
+      const sTo = document.getElementById('selTo');
+
+      sFrom.innerHTML = '<option value="">-- Wybierz przystanek początkowy --</option>';
+      sTo.innerHTML = '<option value="">-- Wybierz przystanek docelowy --</option>';
+
+      sorted.forEach(st => {
+        sFrom.add(new Option(st.name, st.id));
+        sTo.add(new Option(st.name, st.id));
+      });
+
+      sFrom.value = "";
+      sTo.value = "";
+
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+      document.getElementById("selDate").value = tomorrow;
+
+      sFrom.onchange = updateSchedule;
+      sTo.onchange = updateSchedule;
+      document.getElementById("selDate").onchange = updateSchedule;
+    }
+
+    document.getElementById("btnSwap").onclick = () => {
+      const f = document.getElementById('selFrom').value;
+      const t = document.getElementById('selTo').value;
+      document.getElementById('selFrom').value = t;
+      document.getElementById('selTo').value = f;
+      updateSchedule();
+    };
+
+    function updateSchedule() {
+      const f = document.getElementById('selFrom').value;
+      const t = document.getElementById('selTo').value;
+      const dateVal = document.getElementById('selDate').value;
+      const container = document.getElementById('slotsContainer');
+      selectedHours.clear();
+
+      if (!f || !t) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:var(--muted);width:100%;text-align:center;">Wybierz przystanek odjazdu i docelowy...</span>`;
+        return;
+      }
+
+      if (f === t) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:#f87171;width:100%;text-align:center;">Przystanek początkowy i docelowy muszą być różne.</span>`;
+        return;
+      }
+
+      let dayOfWeek = null;
+      if (dateVal) {
+        const parts = dateVal.split('-');
+        const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+        dayOfWeek = dObj.getDay();
+      }
+
+      const normF = WAW_STATIONS.includes(f) ? "75" : (LODZ_STATIONS.includes(f) ? "93" : f);
+      const normT = WAW_STATIONS.includes(t) ? "75" : (LODZ_STATIONS.includes(t) ? "93" : t);
+
+      let matchedSlots = [];
+
+      ALL_ROUTES.forEach(route => {
+        let idxF = route.to.order.indexOf(normF);
+        let idxT = route.to.order.indexOf(normT);
+        if (idxF !== -1 && idxT !== -1 && idxF < idxT && route.to.stations[f]) {
+          const rawHours = route.to.stations[f];
+          rawHours.forEach((hour, i) => {
+            if (hour === "--") return;
+            const reqDay = route.to.days[i];
+            if (reqDay === 'all') {
+              matchedSlots.push({ hour, tag: '' });
+            } else if (reqDay === 0 && (dayOfWeek === 0 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Nd)' });
+            } else if (reqDay === 1 && (dayOfWeek === 1 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Pn)' });
+            }
+          });
+        }
+
+        let idxF_from = route.from.order.indexOf(normF);
+        let idxT_from = route.from.order.indexOf(normT);
+        if (idxF_from !== -1 && idxT_from !== -1 && idxF_from < idxT_from && route.from.stations[f]) {
+          const rawHours = route.from.stations[f];
+          rawHours.forEach((hour, i) => {
+            if (hour === "--") return;
+            const reqDay = route.from.days[i];
+            if (reqDay === 'all') {
+              matchedSlots.push({ hour, tag: '' });
+            } else if (reqDay === 0 && (dayOfWeek === 0 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Nd)' });
+            } else if (reqDay === 1 && (dayOfWeek === 1 || dayOfWeek === null)) {
+              matchedSlots.push({ hour, tag: '(Pn)' });
+            }
+          });
+        }
+      });
+
+      const uniqueSlots = [];
+      const seen = new Set();
+      matchedSlots.sort((a, b) => a.hour.localeCompare(b.hour));
+
+      matchedSlots.forEach(s => {
+        if (!seen.has(s.hour)) {
+          seen.add(s.hour);
+          uniqueSlots.push(s);
+        }
+      });
+
+      if (!uniqueSlots.length) {
+        container.innerHTML = `<span style="font-size:0.8rem;color:var(--yellow);width:100%;text-align:center;">Brak bezpośrednich kursów w rozkładzie. Możesz wpisać własną godzinę poniżej.</span>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      uniqueSlots.forEach(slot => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.innerHTML = `${slot.hour}${slot.tag ? `<span class="tag-day">${slot.tag}</span>` : ''}`;
+        btn.onclick = () => {
+          if (selectedHours.has(slot.hour)) {
+            selectedHours.delete(slot.hour);
+            btn.classList.remove('active');
+          } else {
+            selectedHours.add(slot.hour);
+            btn.classList.add('active');
+          }
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    document.getElementById("btnAddCustomHour").onclick = () => {
+      const input = document.getElementById('customHour');
+      let val = input.value.trim().replace(".", ":");
+      if (!/^\d{1,2}:\d{2}$/.test(val)) {
+        showToast("⚠️ Podaj godzinę w formacie GG:MM (np. 14:15)!", true);
+        return;
+      }
+      if (val.length === 4) val = "0" + val;
+      selectedHours.add(val);
+
+      const container = document.getElementById('slotsContainer');
+      if (container.querySelector('span') && !container.querySelector('button')) {
+        container.innerHTML = '';
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip active';
+      btn.textContent = val;
+      btn.onclick = () => {
+        if (selectedHours.has(val)) {
+          selectedHours.delete(val);
+          btn.classList.remove('active');
+        } else {
+          selectedHours.add(val);
+          btn.classList.add('active');
+        }
+      };
+      container.appendChild(btn);
+      input.value = '';
+    };
+
+    async function loadHistoryCsv() {
+      try {
+        const r = await fetch("data/watchlist_history.csv?t=" + Date.now());
+        if (!r.ok) return;
+        const txt = await r.text();
+        const lines = txt.trim().split("\n");
+        if (lines.length < 2) return;
+        HISTORY_ROWS = lines.slice(1).map(line => {
+          const cols = line.split(",");
+          return {
+            id: cols[0] || "",
+            measured_at: cols[1] || "",
+            origin_key: cols[2] || "",
+            dest_key: cols[3] || "",
+            route: cols[4] || "",
+            date: cols[5] || "",
+            time: cols[6] || "",
+            price: parseFloat(cols[7] || "0"),
+            seats: cols[8] || "B/D"
+          };
+        });
+      } catch (e) {}
+    }
+
+    async function loadLastScanBadge() {
+      const el = document.getElementById("lastScanTime");
+      try {
+        const r = await fetch("data/watchlist_status.json?t=" + Date.now());
+        if (r.ok) {
+          const st = await r.json();
+          if (st && st.last_scan_pl) {
+            el.textContent = st.last_scan_pl;
+            return;
+          }
+        }
+      } catch (e) {}
+
+      const timestamps = WATCHLIST
+        .map(x => x.last_checked)
+        .filter(Boolean)
+        .sort();
+      if (timestamps.length > 0) {
+        el.textContent = timestamps[timestamps.length - 1];
+      } else {
+        el.textContent = "Oczekuje na pierwszy skan";
+      }
+    }
+
+    async function loadWatchlistFromApi() {
+      const cfg = getGhConfig();
+      if (cfg.token && cfg.repo) {
+        try {
+          const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json?ref=${cfg.branch}&t=${Date.now()}`;
+          const r = await fetch(url, {
+            headers: {
+              "Authorization": `Bearer ${cfg.token}`,
+              "Accept": "application/vnd.github+json"
+            }
+          });
+          if (r.ok) {
+            const meta = await r.json();
+            WATCHLIST_SHA = meta.sha;
+            const decoded = decodeURIComponent(escape(atob(meta.content.replace(/\n/g, ""))));
+            const parsed = JSON.parse(decoded);
+            WATCHLIST = Array.isArray(parsed) ? parsed : (parsed.targets || []);
+            renderWatchlist();
+            await loadLastScanBadge();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      try {
+        const r = await fetch("data/watchlist.json?t=" + Date.now());
+        if (r.ok) {
+          const parsed = await r.json();
+          WATCHLIST = Array.isArray(parsed) ? parsed : (parsed.targets || []);
+        }
+      } catch (e) { WATCHLIST = []; }
+      renderWatchlist();
+      await loadLastScanBadge();
+    }
+
+    async function saveWatchlistToApi(commitMsg) {
+      const cfg = getGhConfig();
+      if (!cfg.token || !cfg.repo) {
+        openModal("tokenModal");
+        showToast("⚠️ Najpierw skonfiguruj Token GitHub oraz nazwę repozytorium!", true);
+        return false;
+      }
+
+      const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json`;
+      try {
+        const getR = await fetch(`${url}?ref=${cfg.branch}&t=${Date.now()}`, {
+          headers: { "Authorization": `Bearer ${cfg.token}` }
+        });
+        if (getR.ok) {
+          const m = await getR.json();
+          WATCHLIST_SHA = m.sha;
+        }
+      } catch (e) {}
+
+      const jsonStr = JSON.stringify(WATCHLIST, null, 2);
+      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const body = {
+        message: commitMsg,
+        content: b64,
+        branch: cfg.branch
+      };
+      if (WATCHLIST_SHA) body.sha = WATCHLIST_SHA;
+
+      const putR = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${cfg.token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      });
+
+      if (!putR.ok) {
+        const err = await putR.text();
+        showToast(`❌ Błąd zapisu GitHub API (${putR.status})`, true);
+        console.error(err);
+        return false;
+      }
+
+      const resData = await putR.json();
+      WATCHLIST_SHA = resData.content.sha;
+      return true;
+    }
+
+    async function triggerWatchlistWorkflow() {
+      const cfg = getGhConfig();
+      if (!cfg.token || !cfg.repo) {
+        openModal("tokenModal");
+        return;
+      }
+      const url = `https://api.github.com/repos/${cfg.repo}/actions/workflows/watchlist_ping.yml/dispatches`;
       const r = await fetch(url, {
         method: "POST",
         headers: {
@@ -495,195 +926,201 @@
         },
         body: JSON.stringify({ ref: cfg.branch })
       });
-
       if (r.status === 204) {
-        showToast("🚀 Wysłano żądanie skanowania (watchlist_ping)! Sprawdzanie potrwa ok. 20-40s.");
+        showToast("⚡ Uruchomiono szybki skan snajpera w GitHub Actions (~15s)!");
       } else {
-        showToast(`❌ Błąd wywołania (HTTP ${r.status}). Sprawdź workflow i token.`, true);
+        showToast("⚠️ Upewnij się, że plik .github/workflows/watchlist_ping.yml jest w repozytorium.", true);
       }
-    } catch (e) {
-      showToast("❌ Błąd połączenia z GitHub API.", true);
     }
-  }
 
-  async function loadWatchlist() {
-    try {
-      const r = await fetch("data/watchlist.json?t=" + Date.now());
-      if (r.ok) {
-        const parsed = await r.json();
-        watchlist = Array.isArray(parsed) ? parsed : (parsed.targets || []);
+    document.getElementById("btnTriggerScan").onclick = triggerWatchlistWorkflow;
+
+    document.getElementById("btnAddTarget").onclick = async () => {
+      const fId = document.getElementById('selFrom').value;
+      const tId = document.getElementById('selTo').value;
+      const dateIso = document.getElementById('selDate').value;
+      const seatThreshold = parseInt(document.getElementById('selThreshold').value || "5", 10);
+      const maxPriceRaw = document.getElementById('selPriceThreshold').value.trim();
+      const maxPrice = maxPriceRaw ? parseFloat(maxPriceRaw) : null;
+
+      if (!fId || !tId) { showToast("⚠️ Wybierz przystanek odjazdu i przyjazdu!", true); return; }
+      if (fId === tId) { showToast("⚠️ Przystanek początkowy i docelowy muszą być różne!", true); return; }
+      if (!dateIso) { showToast("⚠️ Wybierz datę kursu!", true); return; }
+      if (!selectedHours.size) { showToast("⚠️ Wybierz przynajmniej jedną godzinę odjazdu!", true); return; }
+
+      const origStation = STATIONS.find(s => s.id === fId);
+      const destStation = STATIONS.find(s => s.id === tId);
+      const [yyyy, mm, dd] = dateIso.split("-");
+      const datePl = `${dd}.${mm}.${yyyy}`;
+
+      let updatedCount = 0;
+      let addedCount = 0;
+
+      selectedHours.forEach(timeVal => {
+        const taskId = `${origStation.key}_${destStation.key}_${yyyy}-${mm}-${dd}_${timeVal.replace(":", "")}`;
+        const existingIdx = WATCHLIST.findIndex(x => x.id === taskId);
+
+        const taskObj = {
+          id: taskId,
+          origin_id: origStation.id,
+          origin_key: origStation.key,
+          origin_name: origStation.name,
+          dest_id: destStation.id,
+          dest_key: destStation.key,
+          dest_name: destStation.name,
+          date: datePl,
+          date_iso: dateIso,
+          time: timeVal,
+          seat_threshold: seatThreshold,
+          max_price: maxPrice,
+          last_price: existingIdx >= 0 ? WATCHLIST[existingIdx].last_price : null,
+          last_seats: existingIdx >= 0 ? WATCHLIST[existingIdx].last_seats : null,
+          last_checked: existingIdx >= 0 ? WATCHLIST[existingIdx].last_checked : null
+        };
+
+        if (existingIdx >= 0) {
+          WATCHLIST[existingIdx] = taskObj;
+          updatedCount++;
+        } else {
+          WATCHLIST.push(taskObj);
+          addedCount++;
+        }
+      });
+
+      const btn = document.getElementById("btnAddTarget");
+      btn.disabled = true;
+      btn.innerHTML = "<span>⏳ Zapisywanie w GitHub...</span>";
+
+      const ok = await saveWatchlistToApi(`watch: ${origStation.name} -> ${destStation.name} (${datePl})`);
+      btn.disabled = false;
+      btn.innerHTML = "<span>🎯 Dodaj do obserwowanych</span>";
+
+      if (ok) {
+        showToast(`✅ Zapisano (dodano: ${addedCount}, zaktualizowano: ${updatedCount})!`);
+        selectedHours.clear();
+        document.getElementById('selPriceThreshold').value = '';
+        updateSchedule();
+        renderWatchlist();
       }
-    } catch {
-      watchlist = [];
-    }
-
-    try {
-      const sResp = await fetch("data/watchlist_status.json?t=" + Date.now());
-      if (sResp.ok) {
-        const s = await sResp.json();
-        document.getElementById("lblStatusTime").textContent = s.last_scan_pl || "—";
-        document.getElementById("lblStatusMeta").textContent = `Zadania: ${s.active_tasks || 0} | Alerty: ${s.alerts_sent || 0}`;
-      }
-    } catch {}
-
-    renderTasks();
-  }
-
-  function renderTasks() {
-    const listEl = document.getElementById("taskList");
-    document.getElementById("lblTaskCount").textContent = watchlist.length;
-
-    if (!watchlist.length) {
-      listEl.innerHTML = `<div class="empty-box">Brak aktywnych obserwacji. Dodaj pierwszą trasę za pomocą formularza po lewej!</div>`;
-      return;
-    }
-
-    listEl.innerHTML = watchlist.map((t, idx) => {
-      const origName = t.origin_name || ALL_STOPS[t.origin_key] || t.origin_key;
-      const destName = t.dest_name || ALL_STOPS[t.dest_key] || t.dest_key;
-      const priceTxt = t.last_price ? `${parseFloat(t.last_price).toFixed(2)} zł` : "brak danych";
-      const seatsTxt = t.last_seats !== undefined && t.last_seats >= 0 ? `${t.last_seats} msc.` : "brak danych";
-      const maxPriceTxt = t.max_price ? ` &bull; Cena &le; ${t.max_price} zł` : "";
-
-      return `
-        <div class="task-item">
-          <div>
-            <div class="task-route">🚌 ${origName} &rarr; ${destName}</div>
-            <div class="task-meta">
-              📅 <b>${t.date} o ${t.time}</b> | Sprawdzano: ${t.last_checked || "nigdy"}
-            </div>
-            <div class="task-meta" style="margin-top:5px;">
-              <span class="task-badge seats">Miejsca: ${seatsTxt}</span>
-              <span class="task-badge price">Cena: ${priceTxt}</span>
-              <span style="font-size:0.76rem; color:var(--text-muted); margin-left:6px;">
-                (Próg: &le; ${t.seat_threshold || 5} msc.${maxPriceTxt})
-              </span>
-            </div>
-          </div>
-          <button class="btn-del" onclick="deleteTask('${t.id}')">Usuń</button>
-        </div>
-      `;
-    }).join("");
-  }
-
-  async function addTask(e) {
-    e.preventDefault();
-    const cfg = getGhConfig();
-    if (!cfg.token) {
-      openTokenModal();
-      showToast("⚠️ Podaj Token GitHub przed dodaniem obserwacji.", true);
-      return;
-    }
-
-    const oKey = document.getElementById("selOrig").value;
-    const dKey = document.getElementById("selDest").value;
-    const rawDate = document.getElementById("inpDate").value;
-    const timeVal = document.getElementById("inpTime").value.trim();
-    const seatThresh = parseInt(document.getElementById("selSeatThresh").value, 10);
-    const maxPriceVal = document.getElementById("inpMaxPrice").value.trim();
-
-    const [yyyy, mm, dd] = rawDate.split("-");
-    const formattedDate = `${dd}.${mm}.${yyyy}`;
-    const taskId = `${oKey}_${dKey}_${formattedDate.replace(/\./g, "")}_${timeVal.replace(":", "")}`;
-
-    if (watchlist.some(t => t.id === taskId)) {
-      showToast("⚠️ Ta obserwacja już istnieje na liście!", true);
-      return;
-    }
-
-    const newTask = {
-      id: taskId,
-      origin_key: oKey,
-      origin_name: ALL_STOPS[oKey],
-      dest_key: dKey,
-      dest_name: ALL_STOPS[dKey],
-      date: formattedDate,
-      time: timeVal,
-      seat_threshold: seatThresh,
-      max_price: maxPriceVal ? parseFloat(maxPriceVal) : null,
-      last_price: null,
-      last_seats: null,
-      last_checked: null
     };
 
-    const updatedList = [...watchlist, newTask];
-    await saveWatchlistToGitHub(updatedList, `watch(snajper): dodaj ${newTask.origin_name} -> ${newTask.dest_name}`);
-  }
-
-  async function deleteTask(id) {
-    const updatedList = watchlist.filter(t => t.id !== id);
-    await saveWatchlistToGitHub(updatedList, "watch(snajper): usuń obserwację");
-  }
-
-  async function saveWatchlistToGitHub(listData, commitMsg) {
-    const cfg = getGhConfig();
-    const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json`;
-    showToast("Zapisywanie w GitHub...");
-
-    try {
-      let sha = "";
-      const getResp = await fetch(url, {
-        headers: { "Authorization": `Bearer ${cfg.token}` }
-      });
-      if (getResp.ok) {
-        const fileMeta = await getResp.json();
-        sha = fileMeta.sha;
-      }
-
-      const contentBase64 = btoa(unescape(encodeURIComponent(JSON.stringify(listData, null, 2))));
-      const putResp = await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${cfg.token}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: commitMsg,
-          content: contentBase64,
-          sha: sha,
-          branch: cfg.branch
-        })
-      });
-
-      if (putResp.ok) {
-        watchlist = listData;
-        renderTasks();
-        showToast("✅ Pomyślnie zaktualizowano listę w GitHub!");
-      } else {
-        showToast(`❌ Błąd zapisu (HTTP ${putResp.status}).`, true);
-      }
-    } catch (e) {
-      showToast("❌ Błąd połączenia przy zapisie.", true);
+    async function removeWatchItem(id) {
+      if (!confirm("Czy na pewno usunąć tę obserwację?")) return;
+      WATCHLIST = WATCHLIST.filter(x => x.id !== id);
+      renderWatchlist();
+      const ok = await saveWatchlistToApi(`watch: remove ${id}`);
+      if (ok) showToast("🗑️ Usunięto kurs z obserwowanych");
     }
-  }
 
-  function toggleTheme() {
-    const html = document.documentElement;
-    const isDark = html.getAttribute("data-theme") === "dark";
-    html.setAttribute("data-theme", isDark ? "light" : "dark");
-  }
+    function openHistoryModal(item) {
+      document.getElementById("histTitle").textContent = `${item.origin_name} → ${item.dest_name}`;
+      document.getElementById("histSub").textContent = `Kurs z dnia ${item.date} o godz. ${item.time}`;
+      openModal("historyModal");
 
-  function init() {
-    const sOrig = document.getElementById("selOrig");
-    const sDest = document.getElementById("selDest");
-    Object.entries(ALL_STOPS).forEach(([k, v]) => {
-      const o1 = new Option(v, k);
-      const o2 = new Option(v, k);
-      sOrig.add(o1);
-      sDest.add(o2);
-    });
+      const rows = HISTORY_ROWS.filter(r => r.id === item.id);
+      const ctx = document.getElementById("histChart").getContext("2d");
+      if (histChartInstance) histChartInstance.destroy();
 
-    sOrig.value = "warszawa";
-    sDest.value = "sanok";
+      if (rows.length === 0) {
+        histChartInstance = new Chart(ctx, {
+          type: "line",
+          data: { labels: ["Brak pomiarów historycznych"], datasets: [] }
+        });
+        return;
+      }
 
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    document.getElementById("inpDate").value = tomorrow.toISOString().split("T")[0];
+      const labels = rows.map(r => r.measured_at.slice(5, 16));
+      const prices = rows.map(r => r.price);
+      const seats = rows.map(r => (r.seats !== "B/D" && !isNaN(parseInt(r.seats))) ? parseInt(r.seats) : null);
 
-    loadWatchlist();
-  }
+      histChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Cena (PLN)",
+              data: prices,
+              borderColor: "#22c55e",
+              backgroundColor: "rgba(34, 197, 94, 0.15)",
+              yAxisID: "yPrice",
+              tension: 0.25,
+              fill: true
+            },
+            {
+              label: "Wolne miejsca",
+              data: seats,
+              borderColor: "#3b82f6",
+              backgroundColor: "rgba(59, 130, 246, 0.15)",
+              yAxisID: "ySeats",
+              tension: 0.25
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            yPrice: { type: "linear", position: "left", title: { display: true, text: "Cena (zł)" } },
+            ySeats: { type: "linear", position: "right", min: 0, max: 70, grid: { drawOnChartArea: false }, title: { display: true, text: "Miejsca" } }
+          }
+        }
+      });
+    }
 
-  init();
-</script>
+    function renderWatchlist() {
+      const container = document.getElementById("targetsList");
+      document.getElementById("targetCount").textContent = `${WATCHLIST.length} zadań`;
+
+      if (WATCHLIST.length === 0) {
+        container.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;padding:24px;text-align:center;">Brak aktywnie obserwowanych kursów. Wybierz trasę po lewej stronie i kliknij „Dodaj do obserwowanych”.</div>`;
+        return;
+      }
+
+      const sorted = [...WATCHLIST].sort((a, b) => {
+        const ka = `${a.date_iso || a.date} ${a.time}`;
+        const kb = `${b.date_iso || b.date} ${b.time}`;
+        return ka.localeCompare(kb);
+      });
+
+      container.innerHTML = "";
+      for (const item of sorted) {
+        const priceAlertTxt = item.max_price ? `Alert ceny: ≤ ${Number(item.max_price).toFixed(2)} zł` : "Alert ceny: każdy spadek";
+        let statusHtml = `<span class="wc-status pending">Ostatnia cena: Oczekuje na skan bota</span>`;
+        if (item.last_price !== null && item.last_price !== undefined) {
+          const seatsTxt = (item.last_seats !== null && item.last_seats >= 0) ? ` • Wolne miejsca: ${item.last_seats}` : "";
+          const chkTxt = item.last_checked ? ` (stan z ${item.last_checked.slice(11, 16)})` : "";
+          statusHtml = `<span class="wc-status">Ostatnia cena: ${Number(item.last_price).toFixed(2)} zł${seatsTxt}${chkTxt}</span>`;
+        }
+
+        const card = document.createElement("div");
+        card.className = "watch-card";
+        card.innerHTML = `
+          <div>
+            <div class="wc-route">${item.origin_name} ➔ ${item.dest_name}</div>
+            <div class="wc-meta">
+              <span>📅 <b>${item.date}</b> o <b>${item.time}</b></span>
+              <span>• Alert miejsc: ≤ ${item.seat_threshold}</span>
+              <span>• ${priceAlertTxt}</span>
+            </div>
+            ${statusHtml}
+          </div>
+          <div class="wc-actions">
+            <button class="btn-hist">📈 Historia</button>
+            <button class="btn-del">Usuń</button>
+          </div>
+        `;
+        card.querySelector(".btn-hist").onclick = () => openHistoryModal(item);
+        card.querySelector(".btn-del").onclick = () => removeWatchItem(item.id);
+        container.appendChild(card);
+      }
+    }
+
+    (async function boot() {
+      initStationSelects();
+      await loadHistoryCsv();
+      await loadWatchlistFromApi();
+    })();
+  </script>
 </body>
 </html>
