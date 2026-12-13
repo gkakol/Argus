@@ -2,12 +2,14 @@ name: Argus Sentinel Radar
 
 on:
   schedule:
-    - cron: '15 * * * *'  # Co godzinę w 15. minucie (tryb lite)
-    - cron: '30 6,18 * * *'  # Pełny skan z miejscami 2 razy dziennie (6:30 i 18:30 UTC)
+    # Co 2 godziny w trybie LITE (ceny)
+    - cron: '15 */2 * * *'
+    # Raz dziennie rano o 06:30 UTC (07:30/08:30 PL) w trybie FULL (ceny + fotele)
+    - cron: '30 6 * * *'
   workflow_dispatch:
     inputs:
       scan_mode:
-        description: 'Tryb skanowania (lite = szybki cenowy, full = pełny z fotelami)'
+        description: 'Tryb skanowania (lite lub full)'
         required: true
         default: 'lite'
         type: choice
@@ -21,7 +23,6 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-
     steps:
       - name: Pobierz kod
         uses: actions/checkout@v4
@@ -32,26 +33,28 @@ jobs:
           python-version: '3.11'
 
       - name: Zainstaluj zależności
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests urllib3
+        run: pip install requests
 
       - name: Uruchom Argus Sentinel
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          SCAN_MODE: ${{ github.event.inputs.scan_mode || (github.event.schedule == '30 6,18 * * *' && 'full' || 'lite') }}
-        run: |
-          python argus_sentinel.py
+          DISCORD_WATCHLIST_WEBHOOK_URL: ${{ secrets.DISCORD_WATCHLIST_WEBHOOK_URL }}
+          SCAN_MODE: ${{ github.event.inputs.scan_mode || (github.event.schedule == '30 6 * * *' && 'full' || 'lite') }}
+        run: python argus_sentinel.py
 
-      - name: Zapisz bazy CSV do repozytorium
+      - name: Skanuj obserwowane trasy (Snajper)
+        if: always()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WATCHLIST_WEBHOOK_URL: ${{ secrets.DISCORD_WATCHLIST_WEBHOOK_URL }}
+        run: python watch_scanner.py
+
+      - name: Zapisz bazy CSV i JSON do repozytorium
+        if: always()
         run: |
           git config --global user.name "Argus Bot"
-          git config --global user.email "argus-bot@github.actions"
-          
-          git add -f data/
-          if git diff --staged --quiet; then
-            echo "Brak nowych zmian w bazach danych."
-          else
-            git commit -m "data(pulse): update route pricing and seat snapshots [skip ci]"
-            git push origin main
-          fi
+          git config --global user.email "bot@argus.local"
+          git pull --rebase origin main || true
+          git add data/*.csv data/*.json data/*.txt data/archive/*.csv 2>/dev/null || true
+          git diff --staged --quiet || git commit -m "data(pulse): update route pricing, seats and watchlist [skip ci]"
+          git push
