@@ -25,7 +25,7 @@ from argus_core_lite import ArgusCoreLite
 #                        KONFIGURACJA SENTINELA
 # =====================================================================
 
-PARALLEL_WORKERS = 4
+PARALLEL_WORKERS = 3
 MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 35.00
 TARGET_PROMO_PRICE = 50.00
@@ -43,7 +43,7 @@ _print_lock = threading.Lock()
 
 
 def log_live(msg: str):
-    """Wypisuje komunikat natychmiast na ekran z wymuszonym flush (bez mieszania linii między wątkami)."""
+    """Wypisuje komunikat natychmiast na ekran z wymuszonym flush."""
     with _print_lock:
         print(msg, flush=True)
 
@@ -82,7 +82,6 @@ class ArgusSentinel:
 
     @staticmethod
     def format_date_with_weekday(date_str: str) -> str:
-        """Zwraca datę ze skrótem dnia tygodnia, np. '12.12.2026 (Sb)'."""
         try:
             dt = datetime.strptime(date_str, "%d.%m.%Y")
             return f"{date_str} ({DAYS_PL[dt.weekday()]})"
@@ -94,15 +93,22 @@ class ArgusSentinel:
     # =====================================================================
 
     def detect_sales_horizon(self, prev_furthest: str = "") -> Tuple[str, int]:
+        """
+        Wykrywa najdalszy dostępny dzień sprzedaży.
+        Jeśli plik horizon_boundary.txt zawiera ważną przyszłą datę,
+        nigdy nie zaniża horyzontu przy chwilowym timeoucie API.
+        """
         today = date.today()
-        anchor = today + timedelta(days=30)
+        prev_dt = None
         if prev_furthest:
             try:
                 p_dt = datetime.strptime(prev_furthest, "%d.%m.%Y").date()
                 if p_dt >= today:
-                    anchor = p_dt
+                    prev_dt = p_dt
             except ValueError:
                 pass
+
+        anchor = prev_dt if prev_dt else (today + timedelta(days=30))
 
         t_base, r_base = self.core.query_roundtrip_raw(
             self.core.resolve_stop("warszawa")["id"],
@@ -113,7 +119,15 @@ class ArgusSentinel:
             passengers=1,
         )
 
+        # Jeśli API przycięło zapytanie (None) i mamy zapisany horyzont w pliku — zachowujemy go
+        if t_base is None and r_base is None and prev_dt is not None:
+            total_days = max(1, (prev_dt - today).days + 1)
+            return prev_dt.strftime("%d.%m.%Y"), total_days
+
         if not t_base and not r_base:
+            if prev_dt is not None:
+                total_days = max(1, (prev_dt - today).days + 1)
+                return prev_dt.strftime("%d.%m.%Y"), total_days
             low_days = 1
             high_days = max(1, (anchor - today).days)
         else:
@@ -130,7 +144,7 @@ class ArgusSentinel:
                     probe_d.strftime("%d.%m.%Y"),
                     passengers=1,
                 )
-                time.sleep(0.04)
+                time.sleep(0.05)
                 if t_p or r_p:
                     curr_probe = probe_d
                     low_days = (curr_probe - today).days
@@ -153,12 +167,15 @@ class ArgusSentinel:
                 d_mid.strftime("%d.%m.%Y"),
                 passengers=1,
             )
-            time.sleep(0.02)
+            time.sleep(0.04)
             if t_m or r_m:
                 last_valid_day = d_mid
                 low = mid + 1
             else:
                 high = mid - 1
+
+        if prev_dt and last_valid_day < prev_dt:
+            last_valid_day = prev_dt
 
         total_days = max(1, (last_valid_day - today).days + 1)
         return last_valid_day.strftime("%d.%m.%Y"), total_days
@@ -374,7 +391,7 @@ class ArgusSentinel:
         collected_return: List[Departure] = []
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.03)
+            time.sleep(0.15)
             if self.mode == "lite":
                 t_courses, r_courses = self.core.fetch_roundtrip_day(
                     origin, dest, d, prev_snapshot=combined_prev
@@ -409,11 +426,6 @@ class ArgusSentinel:
         shared_seats_map: Dict[Tuple[str, str, str, str], int],
         is_anchor: bool,
     ) -> List[dict]:
-        """
-        Dla relacji bazowych (Sanok) bada dokładną liczbę miejsc i zapisuje w shared_seats_map.
-        Dla odnóg (Krosno, Przemyśl) pobiera tylko ceny (1 zapytanie/dzień) i przepisuje miejsca
-        z głównego autokaru tej samej fali przesiadkowej (Niebylec / Rzeszów).
-        """
         t0 = time.time()
         total_d = len(dates)
         role_tag = "BAZA/MIEJSCA" if is_anchor else "ODNOGA/CENY"
@@ -433,7 +445,7 @@ class ArgusSentinel:
         step_log = 5 if is_anchor else 15
 
         for idx, d in enumerate(dates, start=1):
-            time.sleep(0.03)
+            time.sleep(0.15)
             t_courses, r_courses = self.core.fetch_roundtrip_day(
                 origin, dest, d, check_seats=is_anchor, prev_snapshot=combined_prev
             )
@@ -478,7 +490,6 @@ class ArgusSentinel:
         return events_there + events_return
 
     def write_manifest(self, furthest_date: str, total_days: int):
-        """Generuje data/manifest.json z czasem polskim (Europe/Warsaw) oraz osobnymi znacznikami FULL i LITE."""
         prev_manifest = {}
         if os.path.isfile(MANIFEST_FILE):
             try:
