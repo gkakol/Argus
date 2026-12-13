@@ -352,7 +352,7 @@ class ArgusCoreLite:
             arch_file = os.path.join(self.archive_dir, f"arch_{os.path.basename(csv_file)}")
             file_exists = os.path.isfile(arch_file)
             with open(arch_file, "a", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAME
+                writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
                 if not file_exists:
                     writer.writeheader()
                 writer.writerows(archive_rows)
