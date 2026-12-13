@@ -304,5 +304,22 @@
     "last_price": null,
     "last_seats": null,
     "last_checked": null
+  },
+  {
+    "id": "gliwice_domaradz_2027-01-01_1740",
+    "origin_id": "123",
+    "origin_key": "gliwice",
+    "origin_name": "GLIWICE Centrum Przesiadkowe ul. Składowa 8a",
+    "dest_id": "47",
+    "dest_key": "domaradz",
+    "dest_name": "DOMARADZ",
+    "date": "01.01.2027",
+    "date_iso": "2027-01-01",
+    "time": "17:40",
+    "seat_threshold": 5,
+    "max_price": null,
+    "last_price": null,
+    "last_seats": null,
+    "last_checked": null
   }
 ]
