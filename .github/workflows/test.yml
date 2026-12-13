@@ -26,7 +26,7 @@ jobs:
 
       - name: Uruchom test i zapisz dane
         run: |
-          python test_run.py
+          python benchmark_neobus.py
 
       - name: Zapisz i wypchnij zmiany do repozytorium
         run: |
