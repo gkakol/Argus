@@ -96,13 +96,13 @@ CSV_FIELDNAMES = [
 @dataclass
 class Departure:
     route_id: str
-    date: str  # DD.MM.YYYY
-    departure_time: str  # HH:MM
-    arrival_time: str  # HH:MM
+    date: str
+    departure_time: str
+    arrival_time: str
     origin: str
     destination: str
     price: float
-    free_seats: int = -1  # -1 oznacza brak pomiaru miejsc (tryb Lite)
+    free_seats: int = -1
     direction: str = "THERE"
     is_sold_out: bool = False
 
@@ -112,8 +112,7 @@ class Departure:
 
 class ArgusCoreLite:
     """
-    Szybki silnik cenowy (1 zapytanie HTTP = pełny dzień TAM + POWRÓT).
-    Pomija binary search wolnych foteli dla maksymalnej prędkości działania.
+    Szybki silnik cenowy z krótkim timeoutem fail-fast (3.5s) dla płaskiej puli zadań.
     """
 
     def __init__(self, data_dir: str = "data"):
@@ -127,15 +126,15 @@ class ArgusCoreLite:
         if not hasattr(self._thread_local, "session"):
             s = requests.Session()
             retries = Retry(
-                total=3, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504]
+                total=1, backoff_factor=0.15, status_forcelist=[502, 503, 504]
             )
             adapter = HTTPAdapter(
-                max_retries=retries, pool_connections=5, pool_maxsize=10
+                max_retries=retries, pool_connections=10, pool_maxsize=20
             )
             s.mount("https://", adapter)
             s.mount("http://", adapter)
             try:
-                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=8)
+                s.get(GATEWAY_ENDPOINT, headers=HEADERS, timeout=4)
             except Exception:
                 pass
             self._thread_local.session = s
@@ -181,13 +180,14 @@ class ArgusCoreLite:
 
     def _execute_post(self, payload: dict) -> Optional[dict]:
         session = self.get_session()
-        for _ in range(2):
+        for attempt in range(2):
             try:
                 r = session.post(
-                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=7
+                    GATEWAY_ENDPOINT, data=payload, headers=HEADERS, timeout=3.5
                 )
                 if r.status_code != 200:
-                    time.sleep(0.08)
+                    if attempt == 0:
+                        time.sleep(0.05)
                     continue
 
                 raw = r.json() if hasattr(r, "json") else json.loads(r.text)
@@ -196,7 +196,8 @@ class ArgusCoreLite:
                 if isinstance(data, dict):
                     return data
             except Exception:
-                time.sleep(0.08)
+                if attempt == 0:
+                    time.sleep(0.05)
         return None
 
     def _parse_ga4_items(self, items: list) -> Dict[str, dict]:
