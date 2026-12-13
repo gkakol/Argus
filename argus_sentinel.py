@@ -30,6 +30,10 @@ MAX_CAPACITY = 70
 SUPER_PROMO_PRICE = 40.00
 TARGET_PROMO_PRICE = 70.00
 
+# Filtry antyspamowe dla alertów miejsc na Discordzie:
+TICKET_RETURN_HORIZON_DAYS = 14     # Powiadamiaj o powrocie biletów (0 -> >0) tylko dla kursów w najbliższych 14 dniach
+LOW_SEATS_HORIZON_DAYS = 21         # Powiadamiaj o końcówce miejsc (<=5) w weekend tylko w najbliższych 21 dniach
+
 SCAN_MODE = os.environ.get("SCAN_MODE", "full").lower()  # "full" lub "lite"
 DATA_DIR = "data"
 HORIZON_FILE = os.path.join(DATA_DIR, "horizon_boundary.txt")
@@ -114,6 +118,13 @@ class ArgusSentinel:
         )
 
         if not t_base and not r_base:
+            if prev_furthest:
+                try:
+                    p_dt = datetime.strptime(prev_furthest, "%d.%m.%Y").date()
+                    if p_dt >= today:
+                        return prev_furthest, (p_dt - today).days + 1
+                except ValueError:
+                    pass
             low_days = 1
             high_days = max(1, (anchor - today).days)
         else:
@@ -213,6 +224,7 @@ class ArgusSentinel:
         podkarpacie_slug: str,
     ) -> List[dict]:
         events = []
+        today = date.today()
 
         for c in current_courses:
             prev = prev_dict.get((c.date, c.departure_time))
@@ -252,6 +264,7 @@ class ArgusSentinel:
             prev_price = prev.get("price", 0.0)
             prev_seats = prev.get("seats", -1)
 
+            # 1. Spadki cen — zawsze istotne
             if prev_price > 0 and c.price < prev_price:
                 ev_type = "SUPER_PROMO" if c.price <= SUPER_PROMO_PRICE else "PRICE_DROP"
                 events.append({
@@ -261,26 +274,32 @@ class ArgusSentinel:
                     "old_seats": prev_seats,
                 })
 
+            # 2. Alerty miejsc — tylko w trybie FULL (gdy c.free_seats >= 0) i w bliskim horyzoncie
             if c.free_seats >= 0 and prev_seats >= 0:
                 try:
-                    weekday = datetime.strptime(c.date, "%d.%m.%Y").weekday()
-                    if weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
+                    course_dt = datetime.strptime(c.date, "%d.%m.%Y").date()
+                    days_ahead = (course_dt - today).days
+                    weekday = course_dt.weekday()
+
+                    # Końcówka miejsc na weekend (Pt/Nd) tylko w najbliższych 21 dniach
+                    if days_ahead <= LOW_SEATS_HORIZON_DAYS and weekday in [4, 6] and c.free_seats <= 5 and prev_seats > 5:
                         events.append({
                             **base_info,
                             "event_type": "WEEKEND_LOW_SEATS",
                             "old_price": prev_price,
                             "old_seats": prev_seats,
                         })
+
+                    # Zwrot biletów: TYLKO gdy autokar był całkowicie wyprzedany (0 msc.) i wróciły miejsca w najbliższych 14 dniach
+                    if days_ahead <= TICKET_RETURN_HORIZON_DAYS and prev_seats == 0 and c.free_seats > 0:
+                        events.append({
+                            **base_info,
+                            "event_type": "TICKET_RETURN",
+                            "old_price": prev_price,
+                            "old_seats": prev_seats,
+                        })
                 except Exception:
                     pass
-
-                if 0 < prev_seats <= 3 and c.free_seats > prev_seats:
-                    events.append({
-                        **base_info,
-                        "event_type": "TICKET_RETURN",
-                        "old_price": prev_price,
-                        "old_seats": prev_seats,
-                    })
 
         return events
 
@@ -311,7 +330,7 @@ class ArgusSentinel:
             elif ev_type == "WEEKEND_LOW_SEATS":
                 line1 = f"⚠️ **KOŃCÓWKA MIEJSC** (**{price:.2f} zł**) | 📅 `{date_label}`"
             elif ev_type == "TICKET_RETURN":
-                line1 = f"🎟️ **ZWROT BILETÓW** (**{price:.2f} zł**) | 📅 `{date_label}`"
+                line1 = f"🎟️ **ODBLOKOWANO WYPRZEDANY KURS** (**{price:.2f} zł**) | 📅 `{date_label}`"
             else:
                 line1 = f"ℹ️ **ZMIANA: {price:.2f} zł** | 📅 `{date_label}`"
 
@@ -332,21 +351,50 @@ class ArgusSentinel:
         return messages
 
     def send_discord_messages(self, messages: List[str]):
+        """Wysyła wiadomości paczkami do 1900 znaków z obsługą Discord Rate Limit (HTTP 429 retry_after)."""
         if not DISCORD_WEBHOOK_URL or not messages:
             return
 
-        for chunk in [messages[i:i + 6] for i in range(0, len(messages), 6)]:
-            body = "\n\n".join(chunk)
-            try:
-                r = requests.post(
-                    DISCORD_WEBHOOK_URL,
-                    json={"username": "Argus Radar", "content": body},
-                    timeout=8,
-                )
-                if r.status_code not in (200, 204):
-                    log_live(f"  ⚠️ [DISCORD] Kod odpowiedzi {r.status_code}: {r.text}")
-            except Exception as e:
-                log_live(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
+        # Pakowanie wiadomości tak, aby nie przekroczyć limitu 2000 znaków Discorda
+        batches = []
+        current_batch = []
+        current_len = 0
+
+        for msg in messages:
+            if current_batch and (current_len + len(msg) + 2 > 1900 or len(current_batch) >= 10):
+                batches.append("\n\n".join(current_batch))
+                current_batch = [msg]
+                current_len = len(msg)
+            else:
+                current_batch.append(msg)
+                current_len += len(msg) + 2
+        if current_batch:
+            batches.append("\n\n".join(current_batch))
+
+        for body in batches:
+            for attempt in range(4):
+                try:
+                    r = requests.post(
+                        DISCORD_WEBHOOK_URL,
+                        json={"username": "Argus Radar", "content": body},
+                        timeout=10,
+                    )
+                    if r.status_code in (200, 204):
+                        time.sleep(0.6)  # Bezpieczny odstęp poniżej progu 5 req / 2s Discorda
+                        break
+                    elif r.status_code == 429:
+                        retry_after = 1.5
+                        try:
+                            retry_after = float(r.json().get("retry_after", 1.5)) + 0.25
+                        except Exception:
+                            pass
+                        time.sleep(retry_after)
+                    else:
+                        log_live(f"  ⚠️ [DISCORD] Kod odpowiedzi {r.status_code}: {r.text}")
+                        break
+                except Exception as e:
+                    log_live(f"  ⚠️ [DISCORD] Błąd wysyłki: {e}")
+                    time.sleep(1.0)
 
     # =====================================================================
     #                     3. ORKIESTRACJA SKANOWANIA
@@ -409,11 +457,6 @@ class ArgusSentinel:
         shared_seats_map: Dict[Tuple[str, str, str, str], int],
         is_anchor: bool,
     ) -> List[dict]:
-        """
-        Dla relacji bazowych (Sanok) bada dokładną liczbę miejsc i zapisuje w shared_seats_map.
-        Dla odnóg (Krosno, Przemyśl) pobiera tylko ceny (1 zapytanie/dzień) i przepisuje miejsca
-        z głównego autokaru tej samej fali przesiadkowej (Niebylec / Rzeszów).
-        """
         t0 = time.time()
         total_d = len(dates)
         role_tag = "BAZA/MIEJSCA" if is_anchor else "ODNOGA/CENY"
@@ -478,7 +521,6 @@ class ArgusSentinel:
         return events_there + events_return
 
     def write_manifest(self, furthest_date: str, total_days: int):
-        """Generuje data/manifest.json z czasem polskim (Europe/Warsaw) oraz osobnymi znacznikami FULL i LITE."""
         prev_manifest = {}
         if os.path.isfile(MANIFEST_FILE):
             try:
