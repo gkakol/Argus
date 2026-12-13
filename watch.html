@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTINEL // Centrum Obserwacji</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131822;
+      --card: #1a2130;
+      --border: #2a3447;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #d92626;
+      --accent-hover: #b91c1c;
+      --green: #2ea043;
+      --yellow: #d29922;
+      --input-bg: #0f141d;
+    }
+    [data-theme="light"] {
+      --bg: #f3f5f9;
+      --panel: #ffffff;
+      --card: #f8fafc;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --input-bg: #ffffff;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    /* Top Header */
+    .topbar {
+      background: linear-gradient(90deg, #b91c1c 0%, #881313 100%);
+      border-radius: 12px;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; color: #fff; }
+    .logo-badge {
+      background: #fff; color: #b91c1c; font-weight: 900;
+      padding: 6px 12px; border-radius: 8px; letter-spacing: 0.5px; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.5px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; opacity: 0.85; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn-top {
+      background: rgba(0,0,0,0.28); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+      padding: 8px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;
+    }
+    .btn-top:hover { background: rgba(0,0,0,0.45); }
+    .btn-top.white { background: #fff; color: #111; border-color: #fff; }
+    .btn-top.green { background: #166534; border-color: #22c55e; }
+
+    /* Layout */
+    .grid { display: grid; grid-template-columns: 370px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px;
+    }
+    .panel-title { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+    .badge-count {
+      background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+    }
+
+    /* Form */
+    .field { margin-bottom: 13px; }
+    .field label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="date"], input[type="text"], input[type="number"] {
+      width: 100%; background: var(--input-bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px;
+    }
+    select:focus, input:focus { outline: none; border-color: var(--accent); }
+    .btn-swap {
+      width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+      margin: -4px 0 10px; transition: 0.15s;
+    }
+    .btn-swap:hover { border-color: var(--accent); }
+
+    .chips-box {
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px;
+    }
+    .chip {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .row-inline { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-small {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary {
+      width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 9px;
+      padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 6px;
+      transition: 0.15s;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Watchlist cards */
+    .watch-list { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
+    .watch-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; transition: 0.15s;
+    }
+    .watch-card:hover { border-color: #475569; }
+    .wc-route { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
+    .wc-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 5px; }
+    .wc-status { font-size: 12px; font-weight: 600; color: #3fb950; }
+    .wc-status.pending { color: var(--yellow); }
+    .wc-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn-hist {
+      background: rgba(56, 139, 253, 0.14); color: #58a6ff; border: 1px solid rgba(56, 139, 253, 0.35);
+      border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-del {
+      background: rgba(217, 38, 38, 0.14); color: #f87171; border: 1px solid rgba(217, 38, 38, 0.35);
+      border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-del:hover { background: var(--accent); color: #fff; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 1000; padding: 16px;
+    }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 680px; width: 100%; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    }
+    .modal h3 { margin: 0 0 8px; font-size: 16px; }
+    .modal p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: #1f2937; color: #fff;
+      border: 1px solid #374151; padding: 11px 16px; border-radius: 9px; font-size: 13px;
+      display: none; z-index: 2000; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo-badge">NEOBUS</div>
+        <div>
+          <h1>SENTINEL // CENTRUM OBSERWACJI</h1>
+          <p>Snajper cenowy, zajętość foteli & dedykowane alerty Discord</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn-top" id="btnTheme">☀️ Tryb jasny</button>
+        <button class="btn-top" id="btnToken">🔑 Token GitHub</button>
+        <button class="btn-top green" id="btnTriggerScan" title="Uruchamia szybki skan obserwowanych tras w GitHub Actions">⚡ Skanuj teraz</button>
+        <a class="btn-top white" href="index.html">← Wróć do Radaru</a>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Lewy panel: Konfigurator -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">1. Skonfiguruj cel</h2>
+        </div>
+
+        <div class="field">
+          <label>Skąd (Odjazd)</label>
+          <select id="selOrigin"></select>
+        </div>
+
+        <button type="button" class="btn-swap" id="btnSwap">⇄ Odwróć kierunek</button>
+
+        <div class="field">
+          <label>Dokąd (Przyjazd)</label>
+          <select id="selDest"></select>
+        </div>
+
+        <div class="field">
+          <label>Data kursu</label>
+          <input type="date" id="inpDate" />
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Godziny odjazdu (z historii / rozkładu)</span>
+            <span style="font-weight:400;">kliknij, aby wybrać</span>
+          </label>
+          <div class="chips-box" id="scheduleChips">
+            <span style="font-size:12px;color:var(--muted);">Wybierz przystanki i datę...</span>
+          </div>
+          <div class="row-inline">
+            <input type="text" id="inpCustomTime" placeholder="Inna godzina (np. 14:15)" maxlength="5" />
+            <button type="button" class="btn-small" id="btnAddCustomTime">Dodaj</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Próg alertu miejsc (fotele ≤)</label>
+          <input type="number" id="inpSeatThreshold" value="5" min="1" max="70" />
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Maksymalna pożądana cena (zł ≤)</span>
+            <span style="font-weight:400;">(opcjonalnie)</span>
+          </label>
+          <input type="number" id="inpMaxPrice" placeholder="Np. 60 (puste = każdy spadek)" min="1" max="500" step="1" />
+        </div>
+
+        <button type="button" class="btn-primary" id="btnSubmit">🎯 Dodaj do obserwowanych</button>
+      </div>
+
+      <!-- Prawy panel: Lista obserwowanych -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Aktywnie obserwowane kursy</h2>
+            <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+              Posortowane chronologicznie od najbliższego terminu. Wysyłają alert na Discord w razie spadku ceny lub małej liczby foteli.
+            </div>
+          </div>
+          <span class="badge-count" id="badgeCount">0 zadań</span>
+        </div>
+
+        <div class="watch-list" id="watchList">
+          <div style="color:var(--muted);font-size:13px;">Ładowanie listy obserwowanych...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Token GitHub -->
+  <div class="modal-backdrop" id="tokenModal">
+    <div class="modal" style="max-width:480px;">
+      <h3>🔑 Konfiguracja GitHub API</h3>
+      <p>
+        Podaj Fine-grained Personal Access Token (uprawnienie <b>Contents: Read and write</b> oraz <b>Actions: Read and write</b>), aby zapisywać obserwowane trasy prosto ze strony.
+      </p>
+      <div class="field">
+        <label>Właściciel / Repozytorium (np. user/Argus)</label>
+        <input type="text" id="inpRepo" placeholder="np. gkakol/Argus" />
+      </div>
+      <div class="field">
+        <label>Gałąź (Branch)</label>
+        <input type="text" id="inpBranch" value="main" />
+      </div>
+      <div class="field">
+        <label>GitHub Token (ghp_... / github_pat_...)</label>
+        <input type="text" id="inpToken" placeholder="Wklej token..." />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button class="btn-small" style="padding:9px 14px;" onclick="closeModal('tokenModal')">Anuluj</button>
+        <button class="btn-primary" style="width:auto;padding:9px 18px;margin:0;" id="btnSaveToken">Zapisz ustawienia</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Historia Ceny i Miejsc -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 id="histTitle" style="margin:0;">Historia kursu</h3>
+        <button class="btn-small" style="padding:6px 10px;" onclick="closeModal('historyModal')">✕ Zamknij</button>
+      </div>
+      <p id="histSub">Zmiany ceny (PLN) oraz wolnych miejsc zarejestrowane przez bota.</p>
+      <div style="height:280px;">
+        <canvas id="histChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let STOPS = {};
+    let WATCHLIST = [];
+    let WATCHLIST_SHA = null;
+    let HISTORY_ROWS = [];
+    let selectedTime = "";
+    let histChartInstance = null;
+
+    const DAYS_SHORT = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "#ef4444" : "#22c55e";
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+    }
+
+    function openModal(id) { document.getElementById(id).style.display = "flex"; }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+
+    // Autodetekcja repozytorium z adresu GitHub Pages (np. https://user.github.io/Argus/)
+    function detectDefaultRepo() {
+      const saved = localStorage.getItem("argus_gh_repo");
+      if (saved) return saved;
+      const host = window.location.hostname;
+      const pathParts = window.location.pathname.split("/").filter(Boolean);
+      if (host.endsWith(".github.io") && pathParts.length > 0) {
+        const owner = host.replace(".github.io", "");
+        return `${owner}/${pathParts[0]}`;
+      }
+      return "";
+    }
+
+    function getGhConfig() {
+      return {
+        repo: localStorage.getItem("argus_gh_repo") || detectDefaultRepo(),
+        branch: localStorage.getItem("argus_gh_branch") || "main",
+        token: localStorage.getItem("argus_gh_token") || ""
+      };
+    }
+
+    // Motyw ciemny / jasny
+    document.getElementById("btnTheme").onclick = () => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      document.getElementById("btnTheme").textContent = next === "dark" ? "☀️ Tryb jasny" : "🌙 Tryb ciemny";
+    };
+
+    document.getElementById("btnToken").onclick = () => {
+      const cfg = getGhConfig();
+      document.getElementById("inpRepo").value = cfg.repo;
+      document.getElementById("inpBranch").value = cfg.branch;
+      document.getElementById("inpToken").value = cfg.token;
+      openModal("tokenModal");
+    };
+
+    document.getElementById("btnSaveToken").onclick = () => {
+      localStorage.setItem("argus_gh_repo", document.getElementById("inpRepo").value.trim());
+      localStorage.setItem("argus_gh_branch", document.getElementById("inpBranch").value.trim() || "main");
+      localStorage.setItem("argus_gh_token", document.getElementById("inpToken").value.trim());
+      closeModal("tokenModal");
+      showToast("✅ Zapisano konfigurację GitHub API");
+      loadWatchlistFromApi();
+    };
+
+    // Ładowanie przystanków
+    async function initStops() {
+      try {
+        const r = await fetch("data/stops.json?t=" + Date.now());
+        STOPS = await r.json();
+      } catch (e) {
+        STOPS = {
+          domaradz: { id: "47", name: "DOMARADZ" },
+          gliwice: { id: "123", name: "GLIWICE Centrum Przesiadkowe ul. Składowa 8a" },
+          warszawa: { id: "75", name: "WARSZAWA Dw. Zach. st.7" },
+          sanok: { id: "17", name: "SANOK D.A. Lipińskiego" }
+        };
+      }
+
+      const entries = Object.entries(STOPS).sort((a, b) => a[1].name.localeCompare(b[1].name, "pl"));
+      const selO = document.getElementById("selOrigin");
+      const selD = document.getElementById("selDest");
+      selO.innerHTML = "";
+      selD.innerHTML = "";
+
+      for (const [key, val] of entries) {
+        selO.add(new Option(val.name, key));
+        selD.add(new Option(val.name, key));
+      }
+      if (STOPS.domaradz) selO.value = "domaradz";
+      if (STOPS.gliwice) selD.value = "gliwice";
+
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+      document.getElementById("inpDate").value = tomorrow;
+
+      selO.onchange = updateScheduleSuggestions;
+      selD.onchange = updateScheduleSuggestions;
+      document.getElementById("inpDate").onchange = updateScheduleSuggestions;
+      updateScheduleSuggestions();
+    }
+
+    document.getElementById("btnSwap").onclick = () => {
+      const selO = document.getElementById("selOrigin");
+      const selD = document.getElementById("selDest");
+      const tmp = selO.value;
+      selO.value = selD.value;
+      selD.value = tmp;
+      updateScheduleSuggestions();
+    };
+
+    // Podpowiedzi godzin z historii oraz znanych rozkładów
+    function updateScheduleSuggestions() {
+      const orig = document.getElementById("selOrigin").value;
+      const dest = document.getElementById("selDest").value;
+      const dateIso = document.getElementById("inpDate").value;
+      const box = document.getElementById("scheduleChips");
+      box.innerHTML = "";
+
+      const timesSet = new Set();
+      // 1. Z historii watchlist_history.csv dla tej trasy
+      for (const row of HISTORY_ROWS) {
+        if (row.origin_key === orig && row.dest_key === dest && row.time) {
+          timesSet.add(row.time);
+        }
+      }
+      // 2. Z aktualnej watchlisty
+      for (const item of WATCHLIST) {
+        if (item.origin_key === orig && item.dest_key === dest && item.time) {
+          timesSet.add(item.time);
+        }
+      }
+
+      const dayTag = dateIso ? ` (${DAYS_SHORT[new Date(dateIso).getDay()]})` : "";
+      const sortedTimes = Array.from(timesSet).sort();
+
+      if (sortedTimes.length === 0) {
+        box.innerHTML = `<span style="font-size:12px;color:var(--muted);">Brak zapisanego rozkładu dla tej pary — wpisz godzinę poniżej (np. 17:18) i dodaj.</span>`;
+        return;
+      }
+
+      for (const t of sortedTimes) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip" + (selectedTime === t ? " active" : "");
+        chip.textContent = `${t}${dayTag}`;
+        chip.onclick = () => {
+          selectedTime = t;
+          document.getElementById("inpCustomTime").value = t;
+          updateScheduleSuggestions();
+        };
+        box.appendChild(chip);
+      }
+    }
+
+    document.getElementById("btnAddCustomTime").onclick = () => {
+      let val = document.getElementById("inpCustomTime").value.trim().replace(".", ":");
+      if (!/^\d{1,2}:\d{2}$/.test(val)) {
+        showToast("⚠️ Wpisz poprawną godzinę w formacie HH:MM (np. 14:15)", true);
+        return;
+      }
+      if (val.length === 4) val = "0" + val;
+      selectedTime = val;
+      document.getElementById("inpCustomTime").value = val;
+      showToast(`Wybrano godzinę: ${val}`);
+    };
+
+    // Parsowanie CSV historii
+    async function loadHistoryCsv() {
+      try {
+        const r = await fetch("data/watchlist_history.csv?t=" + Date.now());
+        if (!r.ok) return;
+        const txt = await r.text();
+        const lines = txt.trim().split("
+");
+        if (lines.length < 2) return;
+        const headers = lines[0].split(",");
+        HISTORY_ROWS = lines.slice(1).map(line => {
+          const cols = line.split(",");
+          return {
+            id: cols[0] || "",
+            measured_at: cols[1] || "",
+            origin_key: cols[2] || "",
+            dest_key: cols[3] || "",
+            route: cols[4] || "",
+            date: cols[5] || "",
+            time: cols[6] || "",
+            price: parseFloat(cols[7] || "0"),
+            seats: cols[8] || "B/D"
+          };
+        });
+      } catch (e) {}
+    }
+
+    // Pobieranie watchlist.json (z GitHub API jeśli jest token, lub statycznie)
+    async function loadWatchlistFromApi() {
+      const cfg = getGhConfig();
+      if (cfg.token && cfg.repo) {
+        try {
+          const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json?ref=${cfg.branch}&t=${Date.now()}`;
+          const r = await fetch(url, {
+            headers: {
+              "Authorization": `Bearer ${cfg.token}`,
+              "Accept": "application/vnd.github+json"
+            }
+          });
+          if (r.ok) {
+            const meta = await r.json();
+            WATCHLIST_SHA = meta.sha;
+            const decoded = decodeURIComponent(escape(atob(meta.content.replace(/
+/g, ""))));
+            WATCHLIST = JSON.parse(decoded);
+            renderWatchlist();
+            updateScheduleSuggestions();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      try {
+        const r = await fetch("data/watchlist.json?t=" + Date.now());
+        if (r.ok) WATCHLIST = await r.json();
+      } catch (e) { WATCHLIST = []; }
+      renderWatchlist();
+      updateScheduleSuggestions();
+    }
+
+    // Zapis watchlist.json przez GitHub API
+    async function saveWatchlistToApi(commitMsg) {
+      const cfg = getGhConfig();
+      if (!cfg.token || !cfg.repo) {
+        openModal("tokenModal");
+        showToast("⚠️ Najpierw skonfiguruj Token GitHub oraz nazwę repozytorium!", true);
+        return false;
+      }
+
+      const url = `https://api.github.com/repos/${cfg.repo}/contents/data/watchlist.json`;
+      // Odśwież aktualne SHA przed zapisem, aby uniknąć konfliktu 409
+      try {
+        const getR = await fetch(`${url}?ref=${cfg.branch}&t=${Date.now()}`, {
+          headers: { "Authorization": `Bearer ${cfg.token}` }
+        });
+        if (getR.ok) {
+          const m = await getR.json();
+          WATCHLIST_SHA = m.sha;
+        }
+      } catch (e) {}
+
+      const jsonStr = JSON.stringify(WATCHLIST, null, 2);
+      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const body = {
+        message: commitMsg,
+        content: b64,
+        branch: cfg.branch
+      };
+      if (WATCHLIST_SHA) body.sha = WATCHLIST_SHA;
+
+      const putR = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${cfg.token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      });
+
+      if (!putR.ok) {
+        const err = await putR.text();
+        showToast(`❌ Błąd zapisu GitHub API (${putR.status})`, true);
+        console.error(err);
+        return false;
+      }
+
+      const resData = await putR.json();
+      WATCHLIST_SHA = resData.content.sha;
+      return true;
+    }
+
+    // Ręczne wyzwolenie szybkiego workflow (watchlist_ping.yml)
+    async function triggerWatchlistWorkflow() {
+      const cfg = getGhConfig();
+      if (!cfg.token || !cfg.repo) {
+        openModal("tokenModal");
+        return;
+      }
+      const url = `https://api.github.com/repos/${cfg.repo}/actions/workflows/watchlist_ping.yml/dispatches`;
+      const r = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${cfg.token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ ref: cfg.branch })
+      });
+      if (r.status === 204) {
+        showToast("⚡ Uruchomiono szybki skan snajpera w GitHub Actions (~15s)!");
+      } else {
+        showToast("⚠️ Upewnij się, że plik .github/workflows/watchlist_ping.yml jest w repozytorium.", true);
+      }
+    }
+
+    document.getElementById("btnTriggerScan").onclick = triggerWatchlistWorkflow;
+
+    // Dodawanie kursu (z blokadą duplikatów)
+    document.getElementById("btnSubmit").onclick = async () => {
+      const origKey = document.getElementById("selOrigin").value;
+      const destKey = document.getElementById("selDest").value;
+      const dateIso = document.getElementById("inpDate").value;
+      let timeVal = document.getElementById("inpCustomTime").value.trim().replace(".", ":") || selectedTime;
+
+      if (origKey === destKey) {
+        showToast("⚠️ Przystanek początkowy i docelowy muszą być różne!", true);
+        return;
+      }
+      if (!dateIso) {
+        showToast("⚠️ Wybierz datę kursu!", true);
+        return;
+      }
+      if (!/^\d{1,2}:\d{2}$/.test(timeVal)) {
+        showToast("⚠️ Wybierz lub wpisz godzinę odjazdu (np. 17:18)!", true);
+        return;
+      }
+      if (timeVal.length === 4) timeVal = "0" + timeVal;
+
+      const [yyyy, mm, dd] = dateIso.split("-");
+      const datePl = `${dd}.${mm}.${yyyy}`;
+      const seatThreshold = parseInt(document.getElementById("inpSeatThreshold").value || "5", 10);
+      const maxPriceRaw = document.getElementById("inpMaxPrice").value.trim();
+      const maxPrice = maxPriceRaw ? parseFloat(maxPriceRaw) : null;
+
+      const taskId = `${origKey}_${destKey}_${yyyy}-${mm}-${dd}_${timeVal.replace(":", "")}`;
+      const existingIdx = WATCHLIST.findIndex(x => x.id === taskId);
+
+      const taskObj = {
+        id: taskId,
+        origin_key: origKey,
+        origin_name: STOPS[origKey].name,
+        dest_key: destKey,
+        dest_name: STOPS[destKey].name,
+        date: datePl,
+        date_iso: dateIso,
+        time: timeVal,
+        seat_threshold: seatThreshold,
+        max_price: maxPrice,
+        last_price: existingIdx >= 0 ? WATCHLIST[existingIdx].last_price : null,
+        last_seats: existingIdx >= 0 ? WATCHLIST[existingIdx].last_seats : null,
+        last_checked: existingIdx >= 0 ? WATCHLIST[existingIdx].last_checked : null
+      };
+
+      if (existingIdx >= 0) {
+        WATCHLIST[existingIdx] = taskObj;
+      } else {
+        WATCHLIST.push(taskObj);
+      }
+
+      const btn = document.getElementById("btnSubmit");
+      btn.disabled = true;
+      btn.textContent = "⏳ Zapisywanie w GitHub...";
+
+      const ok = await saveWatchlistToApi(`watch: add/update ${origKey} -> ${destKey} (${datePl} ${timeVal})`);
+      btn.disabled = false;
+      btn.textContent = "🎯 Dodaj do obserwowanych";
+
+      if (ok) {
+        showToast(existingIdx >= 0 ? "🔄 Zaktualizowano próg dla istniejącego kursu!" : "✅ Dodano kurs do obserwowanych!");
+        renderWatchlist();
+        updateScheduleSuggestions();
+      }
+    };
+
+    async function removeWatchItem(id) {
+      WATCHLIST = WATCHLIST.filter(x => x.id !== id);
+      renderWatchlist();
+      const ok = await saveWatchlistToApi(`watch: remove ${id}`);
+      if (ok) showToast("🗑️ Usunięto kurs z obserwowanych");
+    }
+
+    function openHistoryModal(item) {
+      document.getElementById("histTitle").textContent = `${item.origin_name} → ${item.dest_name}`;
+      document.getElementById("histSub").textContent = `Kurs z dnia ${item.date} o godz. ${item.time}`;
+      openModal("historyModal");
+
+      const rows = HISTORY_ROWS.filter(r => r.id === item.id);
+      const ctx = document.getElementById("histChart").getContext("2d");
+      if (histChartInstance) histChartInstance.destroy();
+
+      if (rows.length === 0) {
+        histChartInstance = new Chart(ctx, {
+          type: "line",
+          data: { labels: ["Brak pomiarów historycznych"], datasets: [] }
+        });
+        return;
+      }
+
+      const labels = rows.map(r => r.measured_at.slice(5, 16));
+      const prices = rows.map(r => r.price);
+      const seats = rows.map(r => (r.seats !== "B/D" && !isNaN(parseInt(r.seats))) ? parseInt(r.seats) : null);
+
+      histChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Cena (PLN)",
+              data: prices,
+              borderColor: "#22c55e",
+              backgroundColor: "rgba(34, 197, 94, 0.15)",
+              yAxisID: "yPrice",
+              tension: 0.25,
+              fill: true
+            },
+            {
+              label: "Wolne miejsca",
+              data: seats,
+              borderColor: "#3b82f6",
+              backgroundColor: "rgba(59, 130, 246, 0.15)",
+              yAxisID: "ySeats",
+              tension: 0.25
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            yPrice: { type: "linear", position: "left", title: { display: true, text: "Cena (zł)" } },
+            ySeats: { type: "linear", position: "right", min: 0, max: 70, grid: { drawOnChartArea: false }, title: { display: true, text: "Miejsca" } }
+          }
+        }
+      });
+    }
+
+    function renderWatchlist() {
+      const container = document.getElementById("watchList");
+      document.getElementById("badgeCount").textContent = `${WATCHLIST.length} zadań`;
+
+      if (WATCHLIST.length === 0) {
+        container.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px;">Brak aktywnie obserwowanych kursów. Wybierz trasę po lewej stronie i kliknij „Dodaj do obserwowanych”.</div>`;
+        return;
+      }
+
+      // Sortowanie chronologiczne
+      const sorted = [...WATCHLIST].sort((a, b) => {
+        const ka = `${a.date_iso || a.date} ${a.time}`;
+        const kb = `${b.date_iso || b.date} ${b.time}`;
+        return ka.localeCompare(kb);
+      });
+
+      container.innerHTML = "";
+      for (const item of sorted) {
+        const priceAlertTxt = item.max_price ? `Alert ceny: ≤ ${item.max_price} zł` : "Alert ceny: każdy spadek";
+        let statusHtml = `<span class="wc-status pending">Ostatnia cena: Oczekuje na skan bota</span>`;
+        if (item.last_price !== null && item.last_price !== undefined) {
+          const seatsTxt = (item.last_seats !== null && item.last_seats >= 0) ? ` • Wolne miejsca: ${item.last_seats}` : "";
+          const chkTxt = item.last_checked ? ` (stan z ${item.last_checked.slice(11, 16)})` : "";
+          statusHtml = `<span class="wc-status">Ostatnia cena: ${Number(item.last_price).toFixed(2)} zł${seatsTxt}${chkTxt}</span>`;
+        }
+
+        const card = document.createElement("div");
+        card.className = "watch-card";
+        card.innerHTML = `
+          <div>
+            <div class="wc-route">${item.origin_name} → ${item.dest_name}</div>
+            <div class="wc-meta">
+              <span>📅 <b>${item.date}</b> o <b>${item.time}</b></span>
+              <span>• Alert miejsc: ≤ ${item.seat_threshold}</span>
+              <span>• ${priceAlertTxt}</span>
+            </div>
+            ${statusHtml}
+          </div>
+          <div class="wc-actions">
+            <button class="btn-hist">📈 Historia</button>
+            <button class="btn-del">Usuń</button>
+          </div>
+        `;
+        card.querySelector(".btn-hist").onclick = () => openHistoryModal(item);
+        card.querySelector(".btn-del").onclick = () => removeWatchItem(item.id);
+        container.appendChild(card);
+      }
+    }
+
+    (async function boot() {
+      await initStops();
+      await loadHistoryCsv();
+      await loadWatchlistFromApi();
+    })();
+  </script>
+</body>
+</html>
