@@ -1,0 +1,36 @@
+name: Argus Watchlist Ping
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch_scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz kod
+        uses: actions/checkout@v4
+
+      - name: Skonfiguruj Pythona
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Zainstaluj zależności
+        run: pip install requests
+
+      - name: Skanuj obserwowane trasy (Snajper)
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WATCHLIST_WEBHOOK_URL: ${{ secrets.DISCORD_WATCHLIST_WEBHOOK_URL }}
+        run: python watch_scanner.py
+
+      - name: Zapisz historię i statusy watchlisty
+        run: |
+          git config --global user.name "Argus Bot"
+          git config --global user.email "bot@argus.local"
+          git add data/watchlist.json data/watchlist_history.csv
+          git diff --staged --quiet || git commit -m "watch(snajper): update watchlist prices and seats [skip ci]"
+          git push
