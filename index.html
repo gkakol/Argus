@@ -92,10 +92,13 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      text-decoration: none;
       transition: 0.15s;
     }
     .pill-btn:hover { background: rgba(0, 0, 0, 0.45); }
     .pill-btn.active-star { background: #f59e0b; color: #111827; border-color: #fbbf24; }
+    .pill-btn.sniper-link { background: rgba(15, 23, 42, 0.55); border-color: rgba(255, 255, 255, 0.38); }
+    .pill-btn.sniper-link:hover { background: #fff; color: #b91c1c; border-color: #fff; }
 
     .cycle-badge {
       background: rgba(0, 0, 0, 0.35);
@@ -196,7 +199,7 @@
       transition: 0.15s;
     }
     .chip:hover { color: var(--text-main); }
-    .chip.active { background: var(--brand-red); color: #fff; border-color: var(--brand-red); }
+    .chip.active { background: var(--brand-red); color: var(--text-main); border-color: var(--brand-red); color: #fff; }
     .chip.purple.active { background: var(--purple); border-color: var(--purple); color: #fff; }
 
     select, input[type="date"], input[type="text"] {
@@ -410,7 +413,8 @@
       </div>
     </div>
     <div class="hero-actions">
-      <button class="pill-btn" id="btnWatchlist" onclick="toggleWatchlistOnly()">🎯 Obserwowane (<span id="watchCount">0</span>)</button>
+      <button class="pill-btn" id="btnWatchlist" onclick="toggleWatchlistOnly()">⭐ Obserwowane (<span id="watchCount">0</span>)</button>
+      <a class="pill-btn sniper-link" href="watch.html" title="Otwórz Centrum Obserwacji (Snajper tras i alerty Discord)">🎯 Snajper (<span id="sniperCount">0</span>)</a>
       <button class="pill-btn" id="btnTheme" onclick="toggleTheme()">☀️ Tryb jasny</button>
       <div class="cycle-badge">
         <div class="label">Ostatni cykl radaru (czas PL)</div>
@@ -657,8 +661,21 @@
     }
   }
 
+  async function loadSniperBadge() {
+    try {
+      const r = await fetch("data/watchlist.json?t=" + Date.now());
+      if (r.ok) {
+        const list = await r.json();
+        if (Array.isArray(list)) {
+          document.getElementById("sniperCount").textContent = list.length;
+        }
+      }
+    } catch {}
+  }
+
   async function init() {
     updateWatchCount();
+    loadSniperBadge();
     let manifest = null;
     try {
       const r = await fetch("data/manifest.json?t=" + Date.now());
