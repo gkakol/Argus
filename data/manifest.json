@@ -1,15 +1,13 @@
 {
-  "updated_at": "2026-12-13 17:44:31",
+  "updated_at": "2026-12-14 07:31:24",
   "timezone": "Europe/Warsaw",
   "last_mode": "lite",
   "last_full_at": "2026-12-13 10:15:03",
-  "last_lite_at": "2026-12-13 17:44:31",
+  "last_lite_at": "2026-12-14 07:31:24",
   "horizon_date": "28.02.2027",
-  "total_days": 78,
+  "total_days": 77,
   "max_capacity": 70,
   "active_files": [
-    "ceny_domaradz_gliwice.csv",
-    "ceny_gliwice_domaradz.csv",
     "ceny_krosno_lodz.csv",
     "ceny_krosno_warszawa.csv",
     "ceny_krosno_wroclaw.csv",
