@@ -276,18 +276,17 @@ def run_watchlist_scan():
             price_changed = (old_price is None) or (abs(new_price - float(old_price)) >= 0.01)
             seats_changed = (effective_seats >= 0) and (old_seats is None or effective_seats != int(old_seats))
 
-            if price_changed or seats_changed:
-                history_rows.append({
-                    "ID zadania": item["id"],
-                    "Data pomiaru": now_str,
-                    "origin_key": item.get("origin_key", orig_id),
-                    "dest_key": item.get("dest_key", dest_id),
-                    "Trasa": f"{orig_name} -> {dest_name}",
-                    "Data kursu": date_str,
-                    "Godzina odjazdu": target_t,
-                    "Cena (PLN)": f"{new_price:.2f}",
-                    "Wolne miejsca": "B/D" if effective_seats < 0 else str(effective_seats),
-                })
+            history_rows.append({
+                "ID zadania": item["id"],
+                "Data pomiaru": now_str,
+                "origin_key": item.get("origin_key", orig_id),
+                "dest_key": item.get("dest_key", dest_id),
+                "Trasa": f"{orig_name} -> {dest_name}",
+                "Data kursu": date_str,
+                "Godzina odjazdu": target_t,
+                "Cena (PLN)": f"{new_price:.2f}",
+                "Wolne miejsca": "B/D" if effective_seats < 0 else str(effective_seats),
+            })
 
             seat_thresh = int(item.get("seat_threshold", 5))
             max_price = item.get("max_price")
