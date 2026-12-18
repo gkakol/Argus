@@ -176,6 +176,35 @@
     }
     .btn-del:hover { background: var(--accent); color: #fff; }
 
+    /* SEAT PROGRESS BAR (jak w index.html) */
+    .seat-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+      max-width: 240px;
+    }
+    .progress-track {
+      flex: 1;
+      height: 8px;
+      background: var(--input-bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s;
+    }
+    .seat-txt {
+      font-size: 0.78rem;
+      font-weight: 600;
+      min-width: 48px;
+      text-align: right;
+      color: var(--text);
+    }
+
     /* Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none;
@@ -1010,11 +1039,11 @@
     }
 
     function openHistoryModal(item) {
-      document.getElementById("histTitle").textContent = `${item.origin_name} → ${item.dest_name}`;
-      document.getElementById("histSub").textContent = `Kurs z dnia ${item.date} o godz. ${item.time}`;
+      document.getElementById("histTitle").textContent = `${item.origin_name} → ${item.dest_name} | ${item.date} (${item.time})`;
+      const rows = HISTORY_ROWS.filter(r => r.id === item.id);
+      document.getElementById("histSub").textContent = `Liczba zarejestrowanych pomiarów: ${rows.length}`;
       openModal("historyModal");
 
-      const rows = HISTORY_ROWS.filter(r => r.id === item.id);
       const ctx = document.getElementById("histChart").getContext("2d");
       if (histChartInstance) histChartInstance.destroy();
 
@@ -1026,9 +1055,9 @@
         return;
       }
 
-      const labels = rows.map(r => r.measured_at.slice(5, 16));
+      const labels = rows.map(r => r.measured_at || "Pomiar");
       const prices = rows.map(r => r.price);
-      const seats = rows.map(r => (r.seats !== "B/D" && !isNaN(parseInt(r.seats))) ? parseInt(r.seats) : null);
+      const seats = rows.map(r => (r.seats !== "B/D" && !isNaN(parseInt(r.seats, 10))) ? parseInt(r.seats, 10) : null);
 
       histChartInstance = new Chart(ctx, {
         type: "line",
@@ -1038,19 +1067,20 @@
             {
               label: "Cena (PLN)",
               data: prices,
-              borderColor: "#22c55e",
-              backgroundColor: "rgba(34, 197, 94, 0.15)",
-              yAxisID: "yPrice",
-              tension: 0.25,
-              fill: true
+              borderColor: "#f59e0b",
+              backgroundColor: "rgba(245,158,11,0.15)",
+              fill: false,
+              tension: 0.1,
+              yAxisID: "y"
             },
             {
               label: "Wolne miejsca",
               data: seats,
-              borderColor: "#3b82f6",
-              backgroundColor: "rgba(59, 130, 246, 0.15)",
-              yAxisID: "ySeats",
-              tension: 0.25
+              borderColor: "#10b981",
+              backgroundColor: "rgba(16,185,129,0.18)",
+              fill: "origin",
+              tension: 0.1,
+              yAxisID: "y1"
             }
           ]
         },
@@ -1058,8 +1088,19 @@
           responsive: true,
           maintainAspectRatio: false,
           scales: {
-            yPrice: { type: "linear", position: "left", title: { display: true, text: "Cena (zł)" } },
-            ySeats: { type: "linear", position: "right", min: 0, max: 70, grid: { drawOnChartArea: false }, title: { display: true, text: "Miejsca" } }
+            y: {
+              type: "linear",
+              position: "left",
+              title: { display: true, text: "Cena (PLN)" }
+            },
+            y1: {
+              type: "linear",
+              position: "right",
+              min: 0,
+              max: 70,
+              grid: { drawOnChartArea: false },
+              title: { display: true, text: "Fotele" }
+            }
           }
         }
       });
@@ -1081,19 +1122,32 @@
       });
 
       container.innerHTML = "";
+      const MAX_CAPACITY = 70;
       for (const item of sorted) {
         const priceAlertTxt = item.max_price ? `Alert ceny: ≤ ${Number(item.max_price).toFixed(2)} zł` : "Alert ceny: każdy spadek";
         let statusHtml = `<span class="wc-status pending">Ostatnia cena: Oczekuje na skan bota</span>`;
+        let seatBarHtml = "";
+
         if (item.last_price !== null && item.last_price !== undefined) {
-          const seatsTxt = (item.last_seats !== null && item.last_seats >= 0) ? ` • Wolne miejsca: ${item.last_seats}` : "";
           const chkTxt = item.last_checked ? ` (stan z ${item.last_checked.slice(11, 16)})` : "";
-          statusHtml = `<span class="wc-status">Ostatnia cena: ${Number(item.last_price).toFixed(2)} zł${seatsTxt}${chkTxt}</span>`;
+          statusHtml = `<span class="wc-status">Ostatnia cena: ${Number(item.last_price).toFixed(2)} zł${chkTxt}</span>`;
+        }
+
+        if (item.last_seats !== null && item.last_seats !== undefined && item.last_seats >= 0) {
+          const pct = Math.min(100, Math.round((item.last_seats / MAX_CAPACITY) * 100));
+          const barColor = item.last_seats === 0 ? "#ef4444" : (item.last_seats <= 8 ? "#f59e0b" : "#10b981");
+          seatBarHtml = `
+            <div class="seat-cell">
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${barColor};"></div></div>
+              <span class="seat-txt">${item.last_seats} os.</span>
+            </div>
+          `;
         }
 
         const card = document.createElement("div");
         card.className = "watch-card";
         card.innerHTML = `
-          <div>
+          <div style="flex:1; min-width:0;">
             <div class="wc-route">${item.origin_name} ➔ ${item.dest_name}</div>
             <div class="wc-meta">
               <span>📅 <b>${item.date}</b> o <b>${item.time}</b></span>
@@ -1101,6 +1155,7 @@
               <span>• ${priceAlertTxt}</span>
             </div>
             ${statusHtml}
+            ${seatBarHtml}
           </div>
           <div class="wc-actions">
             <button class="btn-hist">📈 Historia</button>
