@@ -201,7 +201,7 @@ class ArgusCore:
             name = it.get("item_name", "")
             price = float(it.get("price") or it.get("discount", 0.0) or 0.0)
             m = re.search(r"(\d{2}[-:]\d{2})\s*-\s*(\d{2}[-:]\d{2})", name)
-            if m and price > 0:
+            if m:
                 dep = self.normalize_time(m.group(1))
                 arr = self.normalize_time(m.group(2))
                 courses[dep] = {
@@ -209,6 +209,7 @@ class ArgusCore:
                     "dep": dep,
                     "arr": arr,
                     "price": price,
+                    "is_sold_out": (price <= 0),
                 }
         return courses
 
@@ -395,19 +396,27 @@ class ArgusCore:
         for dep, info in (there_base or {}).items():
             prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
             p_seats = prev["seats"] if (prev and prev["seats"] > 0) else None
+            sold_out = info.get("is_sold_out", False)
+            if sold_out and prev and prev.get("price", 0.0) > 0:
+                info["price"] = prev["price"]
             all_courses.append({
                 "dep": dep, "info": info, "direction": "THERE",
-                "low": 1, "high": self.max_capacity, "exact": 1,
-                "prev_seats": p_seats, "solved": False
+                "low": 0 if sold_out else 1, "high": 0 if sold_out else self.max_capacity,
+                "exact": 0 if sold_out else 1,
+                "prev_seats": p_seats, "solved": sold_out
             })
 
         for dep, info in (return_base or {}).items():
             prev = prev_snapshot.get((date_str, dep)) if prev_snapshot else None
             p_seats = prev["seats"] if (prev and prev["seats"] > 0) else None
+            sold_out = info.get("is_sold_out", False)
+            if sold_out and prev and prev.get("price", 0.0) > 0:
+                info["price"] = prev["price"]
             all_courses.append({
                 "dep": dep, "info": info, "direction": "RETURN",
-                "low": 1, "high": self.max_capacity, "exact": 1,
-                "prev_seats": p_seats, "solved": False
+                "low": 0 if sold_out else 1, "high": 0 if sold_out else self.max_capacity,
+                "exact": 0 if sold_out else 1,
+                "prev_seats": p_seats, "solved": sold_out
             })
 
         if check_seats and all_courses:
