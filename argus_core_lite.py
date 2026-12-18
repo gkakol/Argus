@@ -205,7 +205,7 @@ class ArgusCoreLite:
             name = it.get("item_name", "")
             price = float(it.get("price") or it.get("discount", 0.0) or 0.0)
             m = re.search(r"(\d{2}[-:]\d{2})\s*-\s*(\d{2}[-:]\d{2})", name)
-            if m and price > 0:
+            if m:
                 dep = self.normalize_time(m.group(1))
                 arr = self.normalize_time(m.group(2))
                 courses[dep] = {
@@ -213,6 +213,7 @@ class ArgusCoreLite:
                     "dep": dep,
                     "arr": arr,
                     "price": price,
+                    "is_sold_out": (price <= 0),
                 }
         return courses
 
@@ -328,17 +329,23 @@ class ArgusCoreLite:
             is_changed = True
             if prev:
                 prev_price = float(prev.get("Cena (PLN)", 0))
-                if abs(c.price - prev_price) < 0.01:
+                prev_seats_str = str(prev.get("Wolne miejsca", "-1"))
+                prev_seats = int(prev_seats_str) if prev_seats_str.isdigit() else -1
+                if abs(c.price - prev_price) < 0.01 and (c.free_seats < 0 or c.free_seats == prev_seats):
                     is_changed = False
 
             if is_changed:
+                seats_val = "0" if c.free_seats == 0 else (
+                    prev.get("Wolne miejsca", "B/D") if (prev and c.free_seats < 0)
+                    else ("B/D" if c.free_seats < 0 else str(c.free_seats))
+                )
                 new_rows.append({
                     "Data pomiaru": ts_now,
                     "Data kursu": c.date,
                     "Godzina odjazdu": c.departure_time,
                     "Godzina przyjazdu": c.arrival_time,
                     "Cena (PLN)": f"{c.price:.2f}",
-                    "Wolne miejsca": prev.get("Wolne miejsca", "B/D") if prev else ("B/D" if c.free_seats < 0 else str(c.free_seats)),
+                    "Wolne miejsca": seats_val,
                 })
 
         combined = existing_rows + new_rows
@@ -393,7 +400,12 @@ class ArgusCoreLite:
         slug_there = f"{self._normalize_string(origin)}_{self._normalize_string(destination)}"
         slug_ret = f"{self._normalize_string(destination)}_{self._normalize_string(origin)}"
 
+        prev_snapshot = kwargs.get("prev_snapshot") or {}
+
         for dep, info in (there_base or {}).items():
+            sold_out = info.get("is_sold_out", False)
+            prev = prev_snapshot.get((date_str, dep))
+            price = prev["price"] if (sold_out and prev and prev.get("price", 0.0) > 0) else info["price"]
             there_courses.append(
                 Departure(
                     route_id=f"{slug_there}_{date_str}_{dep.replace(':', '')}",
@@ -402,13 +414,17 @@ class ArgusCoreLite:
                     arrival_time=info["arr"],
                     origin=f_stop["name"],
                     destination=t_stop["name"],
-                    price=info["price"],
-                    free_seats=-1,
+                    price=price,
+                    free_seats=0 if sold_out else -1,
                     direction="THERE",
+                    is_sold_out=sold_out,
                 )
             )
 
         for dep, info in (return_base or {}).items():
+            sold_out = info.get("is_sold_out", False)
+            prev = prev_snapshot.get((date_str, dep))
+            price = prev["price"] if (sold_out and prev and prev.get("price", 0.0) > 0) else info["price"]
             return_courses.append(
                 Departure(
                     route_id=f"{slug_ret}_{date_str}_{dep.replace(':', '')}",
@@ -417,9 +433,10 @@ class ArgusCoreLite:
                     arrival_time=info["arr"],
                     origin=t_stop["name"],
                     destination=f_stop["name"],
-                    price=info["price"],
-                    free_seats=-1,
+                    price=price,
+                    free_seats=0 if sold_out else -1,
                     direction="RETURN",
+                    is_sold_out=sold_out,
                 )
             )
 
