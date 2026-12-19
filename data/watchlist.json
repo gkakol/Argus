@@ -14,7 +14,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-19 00:59:09"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-01-10_1718",
@@ -31,7 +31,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-19 00:59:09"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-01-17_1718",
@@ -48,7 +48,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-01-24_1718",
@@ -65,7 +65,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-01-31_1718",
@@ -82,7 +82,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-02-07_1718",
@@ -99,7 +99,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-02-14_1718",
@@ -116,7 +116,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-02-21_1718",
@@ -133,7 +133,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-19 00:59:09"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "domaradz_gliwice_2027-02-28_1718",
@@ -150,7 +150,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-19 00:59:09"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-02-26_1740",
@@ -167,7 +167,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-19 00:59:09"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-02-19_1740",
@@ -184,7 +184,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-02-12_1740",
@@ -201,7 +201,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-02-05_1740",
@@ -218,7 +218,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-01-29_1740",
@@ -235,7 +235,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-01-22_1740",
@@ -252,7 +252,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-01-15_1740",
@@ -269,7 +269,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
+    "last_checked": "2026-12-19 06:24:34"
   },
   {
     "id": "gliwice_domaradz_2027-01-08_1740",
@@ -286,40 +286,6 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-18 20:09:39"
-  },
-  {
-    "id": "gliwice_domaradz_2026-12-18_1740",
-    "origin_id": "123",
-    "origin_key": "gliwice",
-    "origin_name": "GLIWICE Centrum Przesiadkowe ul. Składowa 8a",
-    "dest_id": "47",
-    "dest_key": "domaradz",
-    "dest_name": "DOMARADZ",
-    "date": "18.12.2026",
-    "date_iso": "2026-12-18",
-    "time": "17:40",
-    "seat_threshold": 5,
-    "max_price": null,
-    "last_price": 95.0,
-    "last_seats": 70,
-    "last_checked": "2026-12-18 17:19:27"
-  },
-  {
-    "id": "gliwice_domaradz_2026-12-18_1400",
-    "origin_id": "123",
-    "origin_key": "gliwice",
-    "origin_name": "GLIWICE Centrum Przesiadkowe ul. Składowa 8a",
-    "dest_id": "47",
-    "dest_key": "domaradz",
-    "dest_name": "DOMARADZ",
-    "date": "18.12.2026",
-    "date_iso": "2026-12-18",
-    "time": "14:00",
-    "seat_threshold": 5,
-    "max_price": null,
-    "last_price": 95.0,
-    "last_seats": 70,
-    "last_checked": "2026-12-18 13:23:44"
+    "last_checked": "2026-12-19 06:24:34"
   }
 ]
