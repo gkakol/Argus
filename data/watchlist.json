@@ -252,7 +252,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-20 09:23:08"
+    "last_checked": "2026-12-20 13:08:47"
   },
   {
     "id": "gliwice_domaradz_2027-01-15_1740",
@@ -269,7 +269,7 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-20 09:23:08"
+    "last_checked": "2026-12-20 13:08:47"
   },
   {
     "id": "gliwice_domaradz_2027-01-08_1740",
@@ -286,6 +286,6 @@
     "max_price": null,
     "last_price": 95.0,
     "last_seats": 70,
-    "last_checked": "2026-12-20 09:23:08"
+    "last_checked": "2026-12-20 13:08:47"
   }
 ]
