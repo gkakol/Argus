@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-19 22:32:06",
+  "updated_at": "2026-12-20 02:12:02",
   "timezone": "Europe/Warsaw",
   "last_mode": "lite",
   "last_full_at": "2026-12-19 14:28:05",
-  "last_lite_at": "2026-12-19 22:32:06",
+  "last_lite_at": "2026-12-20 02:12:02",
   "horizon_date": "28.02.2027",
-  "total_days": 72,
+  "total_days": 71,
   "max_capacity": 70,
   "active_files": [
     "ceny_krosno_lodz.csv",
