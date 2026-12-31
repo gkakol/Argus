@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-31 16:12:00",
+  "updated_at": "2026-12-31 19:07:56",
   "timezone": "Europe/Warsaw",
-  "last_mode": "full",
+  "last_mode": "lite",
   "last_full_at": "2026-12-31 16:12:00",
-  "last_lite_at": "2026-12-31 10:37:37",
+  "last_lite_at": "2026-12-31 19:07:56",
   "horizon_date": "28.02.2027",
   "total_days": 60,
   "max_capacity": 70,
